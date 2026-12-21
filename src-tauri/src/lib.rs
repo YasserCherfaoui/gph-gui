@@ -297,6 +297,42 @@ fn apply_theme_preset(preset: String, state: State<'_, AppState>) -> Result<Them
 }
 
 #[tauri::command]
+fn get_outline(note_path: String, state: State<'_, AppState>) -> Result<Vec<gph_core::HeadingItem>, String> {
+    with_ctx(&state, |ctx| {
+        let raw = ctx.vault.read_note(&note_path).map_err(map_err)?;
+        Ok(gph_core::extract_headings(&raw))
+    })
+}
+
+#[tauri::command]
+fn get_bookmarks(state: State<'_, AppState>) -> Result<gph_core::Bookmarks, String> {
+    with_ctx(&state, |ctx| Ok(gph_core::Bookmarks::load_for_vault(ctx.vault.root())))
+}
+
+#[tauri::command]
+fn toggle_bookmark(note_path: String, state: State<'_, AppState>) -> Result<gph_core::Bookmarks, String> {
+    with_ctx(&state, |ctx| {
+        let mut bm = gph_core::Bookmarks::load_for_vault(ctx.vault.root());
+        bm.toggle_note(&note_path);
+        bm.save_for_vault(ctx.vault.root()).map_err(map_err)?;
+        Ok(bm)
+    })
+}
+
+#[tauri::command]
+fn rename_tag(
+    old_tag: String,
+    new_tag: String,
+    state: State<'_, AppState>,
+) -> Result<gph_core::RefactorReport, String> {
+    with_ctx(&state, |ctx| {
+        let report = ctx.vault.rename_tag(&old_tag, &new_tag, false).map_err(map_err)?;
+        ctx.index.sync(&ctx.vault).map_err(map_err)?;
+        Ok(report)
+    })
+}
+
+#[tauri::command]
 fn save_theme_preset(
     name: String,
     config: ThemeConfig,
@@ -331,6 +367,10 @@ pub fn run() {
             get_links,
             get_unlinked_mentions,
             linkify_unlinked_mention,
+            get_outline,
+            get_bookmarks,
+            toggle_bookmark,
+            rename_tag,
             list_tags,
             get_theme,
             save_theme,
