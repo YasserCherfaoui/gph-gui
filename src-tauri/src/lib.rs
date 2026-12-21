@@ -1,0 +1,154 @@
+use std::sync::Mutex;
+
+use gph_core::index::IndexedNote;
+use gph_core::{Index, NoteLinks, SearchHit, TagCount, Vault};
+use serde::Serialize;
+use tauri::State;
+
+struct AppContext {
+    vault: Vault,
+    index: Index,
+}
+
+#[derive(Default)]
+struct AppState(Mutex<Option<AppContext>>);
+
+#[derive(Debug, Serialize)]
+struct VaultInfo {
+    root: String,
+    note_count: usize,
+}
+
+#[derive(Debug, Serialize)]
+struct DailyNoteResult {
+    path: String,
+    created: bool,
+}
+
+fn map_err(err: impl ToString) -> String {
+    err.to_string()
+}
+
+fn with_ctx<T>(state: &State<'_, AppState>, f: impl FnOnce(&mut AppContext) -> Result<T, String>) -> Result<T, String> {
+    let mut guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
+    let ctx = guard.as_mut().ok_or_else(|| "no vault is currently open".to_string())?;
+    f(ctx)
+}
+
+#[tauri::command]
+fn open_vault(path: String, state: State<'_, AppState>) -> Result<VaultInfo, String> {
+    let vault = Vault::open(&path).map_err(map_err)?;
+    let index = Index::open_and_sync(&vault).map_err(map_err)?;
+    let note_count = index.list_notes().map_err(map_err)?.len();
+    let info = VaultInfo {
+        root: vault.root().to_string_lossy().into_owned(),
+        note_count,
+    };
+    let mut guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
+    *guard = Some(AppContext { vault, index });
+    Ok(info)
+}
+
+#[tauri::command]
+fn init_vault(path: String, state: State<'_, AppState>) -> Result<VaultInfo, String> {
+    let vault = Vault::init(&path).map_err(map_err)?;
+    let index = Index::open_and_sync(&vault).map_err(map_err)?;
+    let note_count = index.list_notes().map_err(map_err)?.len();
+    let info = VaultInfo {
+        root: vault.root().to_string_lossy().into_owned(),
+        note_count,
+    };
+    let mut guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
+    *guard = Some(AppContext { vault, index });
+    Ok(info)
+}
+
+#[tauri::command]
+fn get_vault_info(state: State<'_, AppState>) -> Result<Option<VaultInfo>, String> {
+    let guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
+    match guard.as_ref() {
+        Some(ctx) => Ok(Some(VaultInfo {
+            root: ctx.vault.root().to_string_lossy().into_owned(),
+            note_count: ctx.index.list_notes().map_err(map_err)?.len(),
+        })),
+        None => Ok(None),
+    }
+}
+
+#[tauri::command]
+fn list_notes(state: State<'_, AppState>) -> Result<Vec<IndexedNote>, String> {
+    with_ctx(&state, |ctx| {
+        ctx.index.sync(&ctx.vault).map_err(map_err)?;
+        ctx.index.list_notes().map_err(map_err)
+    })
+}
+
+#[tauri::command]
+fn read_note(path: String, state: State<'_, AppState>) -> Result<String, String> {
+    with_ctx(&state, |ctx| ctx.vault.read_note(&path).map_err(map_err))
+}
+
+#[tauri::command]
+fn save_note(path: String, content: String, state: State<'_, AppState>) -> Result<(), String> {
+    with_ctx(&state, |ctx| {
+        ctx.vault.write_note(&path, &content).map_err(map_err)?;
+        ctx.index.refresh_note(&ctx.vault, &path).map_err(map_err)
+    })
+}
+
+#[tauri::command]
+fn create_note(title: String, state: State<'_, AppState>) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        let rel = ctx.vault.create_note(&title).map_err(map_err)?;
+        ctx.index.refresh_note(&ctx.vault, &rel).map_err(map_err)?;
+        Ok(rel)
+    })
+}
+
+#[tauri::command]
+fn open_daily_note(state: State<'_, AppState>) -> Result<DailyNoteResult, String> {
+    with_ctx(&state, |ctx| {
+        let (path, created) = ctx.vault.ensure_daily_note(None).map_err(map_err)?;
+        ctx.index.refresh_note(&ctx.vault, &path).map_err(map_err)?;
+        Ok(DailyNoteResult { path, created })
+    })
+}
+
+#[tauri::command]
+fn search_notes(query: String, limit: Option<usize>, state: State<'_, AppState>) -> Result<Vec<SearchHit>, String> {
+    with_ctx(&state, |ctx| {
+        ctx.index.search(&query, limit.unwrap_or(25)).map_err(map_err)
+    })
+}
+
+#[tauri::command]
+fn get_links(path: String, state: State<'_, AppState>) -> Result<Option<NoteLinks>, String> {
+    with_ctx(&state, |ctx| ctx.index.get_links(&path).map_err(map_err))
+}
+
+#[tauri::command]
+fn list_tags(state: State<'_, AppState>) -> Result<Vec<TagCount>, String> {
+    with_ctx(&state, |ctx| ctx.index.list_tags().map_err(map_err))
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            open_vault,
+            init_vault,
+            get_vault_info,
+            list_notes,
+            read_note,
+            save_note,
+            create_note,
+            open_daily_note,
+            search_notes,
+            get_links,
+            list_tags,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Graphene Tauri application");
+}

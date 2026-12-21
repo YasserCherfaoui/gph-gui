@@ -1,0 +1,20 @@
+[package]
+name = "gph-gui"
+version = "0.1.0"
+edition = "2021"
+description = "Graphene (gph) desktop app — Tauri v2 + React/Vite + CodeMirror 6"
+license = "MIT"
+
+[lib]
+name = "gph_gui_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+gph-core = { path = "../../gph/crates/gph-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
