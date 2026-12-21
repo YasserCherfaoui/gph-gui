@@ -38,3 +38,40 @@ export interface DailyNoteResult {
   path: string;
   created: boolean;
 }
+
+export type ThemeMode = "dark" | "light";
+
+export interface ThemePalette {
+  ribbon_bg: string;
+  bg: string;
+  bg_elev: string;
+  bg_hover: string;
+  bg_active: string;
+  border: string;
+  text: string;
+  muted: string;
+  accent: string;
+  accent_bright: string;
+  tag: string;
+  hl_keyword: string;
+  hl_string: string;
+  hl_comment: string;
+  hl_number: string;
+  hl_fn: string;
+  hl_type: string;
+}
+
+export interface ThemeTypography {
+  font_sans: string;
+  font_mono: string;
+  font_size: number;
+  line_height: number;
+}
+
+export interface ThemeConfig {
+  name: string;
+  mode: ThemeMode;
+  dark: ThemePalette;
+  light: ThemePalette;
+  typography: ThemeTypography;
+}

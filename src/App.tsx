@@ -14,19 +14,47 @@ import {
   Plus,
   Save,
   Search,
+  Settings,
   Sun,
   Tag,
   Trash2,
 } from "lucide-react";
 import { api, pickVaultFolder } from "./api";
 import { Editor, type ViewMode } from "./components/Editor";
+import { SettingsModal } from "./components/SettingsModal";
 import type {
   IndexedNote,
   NoteLinks,
   SearchHit,
   TagCount,
+  ThemeConfig,
+  ThemePalette,
   VaultInfo,
 } from "./types";
+
+function applyThemeToRoot(cfg: ThemeConfig) {
+  const pal: ThemePalette = cfg.mode === "dark" ? cfg.dark : cfg.light;
+  const root = document.documentElement;
+  root.dataset.theme = cfg.mode;
+  root.style.setProperty("--ribbon-bg", pal.ribbon_bg);
+  root.style.setProperty("--bg", pal.bg);
+  root.style.setProperty("--bg-elev", pal.bg_elev);
+  root.style.setProperty("--bg-hover", pal.bg_hover);
+  root.style.setProperty("--bg-active", pal.bg_active);
+  root.style.setProperty("--border", pal.border);
+  root.style.setProperty("--text", pal.text);
+  root.style.setProperty("--muted", pal.muted);
+  root.style.setProperty("--accent", pal.accent);
+  root.style.setProperty("--accent-bright", pal.accent_bright);
+  root.style.setProperty("--tag", pal.tag);
+  root.style.setProperty("--hl-keyword", pal.hl_keyword);
+  root.style.setProperty("--hl-string", pal.hl_string);
+  root.style.setProperty("--hl-comment", pal.hl_comment);
+  root.style.setProperty("--hl-number", pal.hl_number);
+  root.style.setProperty("--hl-fn", pal.hl_fn);
+  root.style.setProperty("--hl-type", pal.hl_type);
+  root.style.setProperty("--editor-font-size", `${cfg.typography.font_size}px`);
+}
 
 const LAST_VAULT_KEY = "gph.lastVault";
 const THEME_KEY = "gph.theme";
@@ -80,12 +108,36 @@ export function App() {
   const [theme, setTheme] = useState<ThemeMode>(
     () => (localStorage.getItem(THEME_KEY) as ThemeMode) || "dark",
   );
+  const [themeConfig, setThemeConfig] = useState<ThemeConfig | null>(null);
+  const [themePresets, setThemePresets] = useState<string[]>([
+    "obsidian",
+    "paper",
+    "nord",
+    "catppuccin",
+  ]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [fontSize, setFontSize] = useState<number>(
     () => Number(localStorage.getItem(FONT_SIZE_KEY)) || 14,
   );
   const [status, setStatus] = useState("Open a local Markdown vault to begin.");
   const saveTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    void api.listThemePresets().then(setThemePresets).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!vault) return;
+    void api
+      .getTheme()
+      .then((cfg) => {
+        setThemeConfig(cfg);
+        setTheme(cfg.mode);
+        applyThemeToRoot(cfg);
+      })
+      .catch(() => {});
+  }, [vault]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -477,6 +529,22 @@ export function App() {
         >
           {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
         </button>
+        <button
+          className={`ribbon-btn ${settingsOpen ? "active" : ""}`}
+          onClick={() => {
+            if (!themeConfig) {
+              void api.getTheme().then((cfg) => {
+                setThemeConfig(cfg);
+                setSettingsOpen(true);
+              });
+            } else {
+              setSettingsOpen(true);
+            }
+          }}
+          title="Appearance & Theme Settings"
+        >
+          <Settings size={16} />
+        </button>
       </nav>
 
       {showLeft && (
@@ -814,6 +882,41 @@ export function App() {
             </div>
           </div>
         </div>
+      )}
+      {settingsOpen && themeConfig && (
+        <SettingsModal
+          themeConfig={themeConfig}
+          presets={themePresets}
+          hasVault={Boolean(vault)}
+          onChange={(next) => {
+            setThemeConfig(next);
+            setTheme(next.mode);
+            setFontSize(next.typography.font_size);
+            applyThemeToRoot(next);
+          }}
+          onApplyPreset={(preset) => {
+            void api
+              .applyThemePreset(preset)
+              .then((cfg) => {
+                setThemeConfig(cfg);
+                setTheme(cfg.mode);
+                setFontSize(cfg.typography.font_size);
+                applyThemeToRoot(cfg);
+                setStatus(`Applied theme preset: ${cfg.name}`);
+              })
+              .catch((err) => setStatus(`Theme error: ${String(err)}`));
+          }}
+          onSave={() => {
+            void api
+              .saveTheme(themeConfig)
+              .then((path) => {
+                setStatus(`Saved theme to ${path}`);
+                setSettingsOpen(false);
+              })
+              .catch((err) => setStatus(`Theme save error: ${String(err)}`));
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
       </div>
     </div>

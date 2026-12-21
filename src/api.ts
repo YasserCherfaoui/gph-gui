@@ -6,6 +6,7 @@ import type {
   NoteLinks,
   SearchHit,
   TagCount,
+  ThemeConfig,
   VaultInfo,
 } from "./types";
 
@@ -37,4 +38,9 @@ export const api = {
     invoke<SearchHit[]>("search_notes", { query, limit }),
   getLinks: (path: string) => invoke<NoteLinks | null>("get_links", { path }),
   listTags: () => invoke<TagCount[]>("list_tags"),
+  getTheme: () => invoke<ThemeConfig>("get_theme"),
+  saveTheme: (config: ThemeConfig) => invoke<string>("save_theme", { config }),
+  listThemePresets: () => invoke<string[]>("list_theme_presets"),
+  applyThemePreset: (preset: string) =>
+    invoke<ThemeConfig>("apply_theme_preset", { preset }),
 };
