@@ -239,7 +239,13 @@ export function Editor({
 
   const previewHtml = useMemo(() => {
     if (viewMode === "edit") return "";
-    const withLinks = content.replace(
+    // Display math blocks ($$...$$)
+    const withMath = content.replace(
+      /\$\$([\s\S]*?)\$\$/g,
+      (_full, expr: string) =>
+        `<div class="gph-math-block"><span class="gph-math-label">math</span><pre>${escapeHtml(expr.trim())}</pre></div>`,
+    );
+    const withLinks = withMath.replace(
       /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
       (_full, target: string, alias?: string) => {
         const label = (alias ?? target).trim();
@@ -247,7 +253,27 @@ export function Editor({
         return `<a href="gph://note/${encoded}" class="preview-wikilink">${label}</a>`;
       },
     );
-    return markedInstance.parse(withLinks, { async: false }) as string;
+    let html = markedInstance.parse(withLinks, { async: false }) as string;
+    // Transform Obsidian-style callouts: <blockquote><p>[!TYPE] Title\nBody</p></blockquote>
+    html = html.replace(
+      /<blockquote>\s*<p>\[!([A-Za-z-]+)\]\s*([^\n<]*)(?:<br\s*\/?>|\n)?([\s\S]*?)<\/blockquote>/g,
+      (_full, kindRaw: string, titleRaw: string, restHtml: string) => {
+        const kind = kindRaw.toLowerCase();
+        const title = titleRaw.trim() || kindRaw.charAt(0).toUpperCase() + kindRaw.slice(1).toLowerCase();
+        const body = restHtml.replace(/<\/p>\s*$/, "");
+        return `<div class="gph-callout gph-callout-${escapeHtml(kind)}"><div class="gph-callout-title">${escapeHtml(title)}</div><div class="gph-callout-body"><p>${body}</p></div></div>`;
+      },
+    );
+    // Enable clickable task checkboxes in preview (marked outputs disabled checkboxes)
+    let cbIdx = 0;
+    html = html.replace(
+      /<input\s+([^>]*type="checkbox"[^>]*)>/gi,
+      (_full, attrs: string) => {
+        const cleanAttrs = attrs.replace(/\s*disabled(=(""|'[^']*'|[^\s>]*))?/i, "");
+        return `<input ${cleanAttrs} data-task-idx="${cbIdx++}">`;
+      },
+    );
+    return html;
   }, [content, viewMode]);
 
   useEffect(() => {
@@ -287,6 +313,21 @@ export function Editor({
 
   const handlePreviewClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
+    const checkbox = target.closest('input[type="checkbox"][data-task-idx]') as HTMLInputElement | null;
+    if (checkbox) {
+      const idx = Number(checkbox.dataset.taskIdx);
+      let seen = 0;
+      const updated = content.replace(/^(\s*[-*+]\s+\[)([ xX])(\])/gm, (full, pre, mark, post) => {
+        if (seen++ === idx) {
+          return `${pre}${mark === " " ? "x" : " "}${post}`;
+        }
+        return full;
+      });
+      if (updated !== content) {
+        onChange(updated);
+      }
+      return;
+    }
     const anchor = target.closest("a.preview-wikilink") as HTMLAnchorElement | null;
     if (anchor) {
       event.preventDefault();

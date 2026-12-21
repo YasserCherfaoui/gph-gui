@@ -871,3 +871,60 @@ button:disabled {
 .text-input:focus {
   border-color: var(--accent);
 }
+
+/* Rich Markdown Blocks (Feature 11: Callouts, Math, Tables, Tasks) */
+.gph-callout {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--gph-radius, 6px);
+  background: var(--bg-elev);
+  border-left: 4px solid #60a5fa;
+}
+.gph-callout-tip,
+.gph-callout-hint {
+  border-left-color: #34d399;
+}
+.gph-callout-warning,
+.gph-callout-caution {
+  border-left-color: #fbbf24;
+}
+.gph-callout-important {
+  border-left-color: #a78bfa;
+}
+.gph-callout-danger,
+.gph-callout-error,
+.gph-callout-bug {
+  border-left-color: #f87171;
+}
+.gph-callout-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-bottom: 0.3rem;
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.gph-callout-body p:last-child {
+  margin-bottom: 0;
+}
+.gph-math-block {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--gph-radius, 6px);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+.gph-math-label {
+  display: inline-block;
+  font-size: 0.68rem;
+  color: var(--tag-color, var(--accent));
+  margin-bottom: 0.25rem;
+}
+.gph-math-block pre {
+  margin: 0;
+  background: transparent;
+  padding: 0;
+}
+.preview-pane input[type="checkbox"][data-task-idx] {
+  cursor: pointer;
+}
