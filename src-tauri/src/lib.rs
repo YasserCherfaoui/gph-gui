@@ -333,6 +333,66 @@ fn rename_tag(
 }
 
 #[tauri::command]
+fn list_templates(state: State<'_, AppState>) -> Result<Vec<gph_core::TemplateInfo>, String> {
+    with_ctx(&state, |ctx| {
+        gph_core::list_templates(&ctx.vault).map_err(map_err)
+    })
+}
+
+#[tauri::command]
+fn render_template_for_note(
+    template_ref: String,
+    title: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        gph_core::load_and_render_template(&ctx.vault, &template_ref, &title).map_err(map_err)
+    })
+}
+
+#[tauri::command]
+fn get_frontmatter_properties(
+    note_path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<gph_core::FrontmatterProperty>, String> {
+    with_ctx(&state, |ctx| {
+        let raw = ctx.vault.read_note(&note_path).map_err(map_err)?;
+        Ok(gph_core::parse_frontmatter_properties(&raw).0)
+    })
+}
+
+#[tauri::command]
+fn set_frontmatter_property(
+    note_path: String,
+    key: String,
+    value: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        let raw = ctx.vault.read_note(&note_path).map_err(map_err)?;
+        let updated = gph_core::set_frontmatter_property(&raw, &key, &value);
+        ctx.vault.write_note(&note_path, &updated).map_err(map_err)?;
+        ctx.index.refresh_note(&ctx.vault, &note_path).map_err(map_err)?;
+        Ok(updated)
+    })
+}
+
+#[tauri::command]
+fn remove_frontmatter_property(
+    note_path: String,
+    key: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        let raw = ctx.vault.read_note(&note_path).map_err(map_err)?;
+        let updated = gph_core::remove_frontmatter_property(&raw, &key);
+        ctx.vault.write_note(&note_path, &updated).map_err(map_err)?;
+        ctx.index.refresh_note(&ctx.vault, &note_path).map_err(map_err)?;
+        Ok(updated)
+    })
+}
+
+#[tauri::command]
 fn save_theme_preset(
     name: String,
     config: ThemeConfig,
@@ -371,6 +431,11 @@ pub fn run() {
             get_bookmarks,
             toggle_bookmark,
             rename_tag,
+            list_templates,
+            render_template_for_note,
+            get_frontmatter_properties,
+            set_frontmatter_property,
+            remove_frontmatter_property,
             list_tags,
             get_theme,
             save_theme,
