@@ -391,6 +391,24 @@ fn save_attachment(
 }
 
 #[tauri::command]
+fn get_graph(
+    center: Option<String>,
+    depth: Option<usize>,
+    include_orphans: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<gph_core::GraphSnapshot, String> {
+    with_ctx(&state, |ctx| {
+        ctx.index
+            .graph_snapshot(
+                center.as_deref(),
+                depth.unwrap_or(2),
+                include_orphans.unwrap_or(true),
+            )
+            .map_err(map_err)
+    })
+}
+
+#[tauri::command]
 fn resolve_embed(
     note_path: String,
     target: String,
@@ -471,6 +489,7 @@ pub fn run() {
             remove_frontmatter_property,
             save_attachment,
             resolve_embed,
+            get_graph,
             list_tags,
             get_theme,
             save_theme,
