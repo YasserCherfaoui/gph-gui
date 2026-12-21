@@ -378,6 +378,39 @@ fn set_frontmatter_property(
 }
 
 #[tauri::command]
+fn save_attachment(
+    bytes: Vec<u8>,
+    filename: String,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        ctx.vault
+            .save_attachment(&bytes, &filename)
+            .map_err(map_err)
+    })
+}
+
+#[tauri::command]
+fn resolve_embed(
+    note_path: String,
+    target: String,
+    heading: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    with_ctx(&state, |ctx| {
+        let mut visited = std::collections::HashSet::new();
+        Ok(gph_core::resolve_transclusion(
+            &ctx.vault,
+            &note_path,
+            &target,
+            heading.as_deref(),
+            &mut visited,
+            4,
+        ))
+    })
+}
+
+#[tauri::command]
 fn remove_frontmatter_property(
     note_path: String,
     key: String,
@@ -436,6 +469,8 @@ pub fn run() {
             get_frontmatter_properties,
             set_frontmatter_property,
             remove_frontmatter_property,
+            save_attachment,
+            resolve_embed,
             list_tags,
             get_theme,
             save_theme,
