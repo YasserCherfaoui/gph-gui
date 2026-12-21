@@ -162,9 +162,46 @@ fn create_note_in(folder: String, title: String, state: State<'_, AppState>) -> 
 #[tauri::command]
 fn rename_note(old_path: String, new_path: String, state: State<'_, AppState>) -> Result<String, String> {
     with_ctx(&state, |ctx| {
-        let moved = ctx.vault.rename_note(&old_path, &new_path).map_err(map_err)?;
+        let (moved, _report) = ctx
+            .vault
+            .rename_note_with_links(&old_path, &new_path, false)
+            .map_err(map_err)?;
         ctx.index.sync(&ctx.vault).map_err(map_err)?;
         Ok(moved)
+    })
+}
+
+#[tauri::command]
+fn get_unlinked_mentions(
+    note_path: String,
+    state: State<'_, AppState>,
+) -> Result<Vec<gph_core::MentionHit>, String> {
+    with_ctx(&state, |ctx| {
+        ctx.index
+            .unlinked_mentions(&ctx.vault, &note_path)
+            .map_err(map_err)
+    })
+}
+
+#[tauri::command]
+fn linkify_unlinked_mention(
+    source_path: String,
+    line_number: usize,
+    matched_text: String,
+    target_stem: String,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    with_ctx(&state, |ctx| {
+        let raw = ctx.vault.read_note(&source_path).map_err(map_err)?;
+        if let Some(updated) =
+            gph_core::linkify_mention(&raw, line_number, &matched_text, &target_stem)
+        {
+            ctx.vault.write_note(&source_path, &updated).map_err(map_err)?;
+            ctx.index.refresh_note(&ctx.vault, &source_path).map_err(map_err)?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
     })
 }
 
@@ -292,6 +329,8 @@ pub fn run() {
             open_daily_note,
             search_notes,
             get_links,
+            get_unlinked_mentions,
+            linkify_unlinked_mention,
             list_tags,
             get_theme,
             save_theme,
