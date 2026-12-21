@@ -5,30 +5,21 @@ import {
   type DecorationSet,
   EditorView,
   keymap,
-  MatchDecorator,
   ViewPlugin,
   type ViewUpdate,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import {
+  autocompletion,
+  type CompletionContext,
+  type CompletionResult,
+} from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
 import { marked } from "marked";
+import type { IndexedNote } from "../types";
 
 const wikiLinkMark = Decoration.mark({ class: "cm-wikilink" });
 const tagMark = Decoration.mark({ class: "cm-gph-tag" });
-
-const wikiDecorator = new MatchDecorator({
-  regexp: /\[\[[^\]]+\]\]/g,
-  decoration: wikiLinkMark,
-});
-
-const tagDecorator = new MatchDecorator({
-  regexp: /(^|[\s([{"',;:])#[\p{L}\p{N}_][\p{L}\p{N}_\-/]*/gu,
-  decoration: (match) => {
-    const lead = match[1] ?? "";
-    if (!lead) return tagMark;
-    return Decoration.mark({ class: "cm-gph-tag" });
-  },
-});
 
 function buildDecorations(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
@@ -68,15 +59,29 @@ const syntaxPlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
-// Suppress unused decorator warnings if tree-shaken
-void wikiDecorator;
-void tagDecorator;
+function wrapSelection(view: EditorView, delim: string): boolean {
+  const sel = view.state.selection.main;
+  const selected = view.state.doc.sliceString(sel.from, sel.to);
+  if (sel.empty) {
+    view.dispatch({
+      changes: { from: sel.from, insert: `${delim}${delim}` },
+      selection: { anchor: sel.from + delim.length },
+    });
+  } else {
+    view.dispatch({
+      changes: { from: sel.from, to: sel.to, insert: `${delim}${selected}${delim}` },
+      selection: { anchor: sel.from + delim.length, head: sel.to + delim.length },
+    });
+  }
+  return true;
+}
 
 export type ViewMode = "edit" | "split" | "preview";
 
 interface EditorProps {
   notePath: string;
   content: string;
+  notes: IndexedNote[];
   viewMode: ViewMode;
   onChange: (value: string) => void;
   onSave: () => void;
@@ -86,6 +91,7 @@ interface EditorProps {
 export function Editor({
   notePath,
   content,
+  notes,
   viewMode,
   onChange,
   onSave,
@@ -93,13 +99,28 @@ export function Editor({
 }: EditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const callbacksRef = useRef({ onChange, onSave, onOpenWikiLink });
-  callbacksRef.current = { onChange, onSave, onOpenWikiLink };
+  const callbacksRef = useRef({ onChange, onSave, onOpenWikiLink, notes });
+  callbacksRef.current = { onChange, onSave, onOpenWikiLink, notes };
 
   useEffect(() => {
     if (viewMode === "preview" || !containerRef.current) {
       return;
     }
+
+    const wikiCompletion = (ctx: CompletionContext): CompletionResult | null => {
+      const match = ctx.matchBefore(/\[\[[^\]\n]*$/);
+      if (!match) return null;
+      const from = match.from + 2;
+      const options = callbacksRef.current.notes.map((n) => {
+        const stem = n.path.replace(/\.md$/i, "");
+        return {
+          label: stem,
+          detail: n.title !== stem ? n.title : undefined,
+          apply: `${stem}]]`,
+        };
+      });
+      return { from, options, filter: true };
+    };
 
     const startState = EditorState.create({
       doc: content,
@@ -107,6 +128,7 @@ export function Editor({
         history(),
         markdown(),
         syntaxPlugin,
+        autocompletion({ override: [wikiCompletion] }),
         EditorView.lineWrapping,
         EditorView.perLineTextDirection.of(true),
         keymap.of([
@@ -117,6 +139,9 @@ export function Editor({
               return true;
             },
           },
+          { key: "Mod-b", run: (v) => wrapSelection(v, "**") },
+          { key: "Mod-i", run: (v) => wrapSelection(v, "*") },
+          { key: "Mod-e", run: (v) => wrapSelection(v, "`") },
           ...defaultKeymap,
           ...historyKeymap,
         ]),

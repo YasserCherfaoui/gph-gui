@@ -434,6 +434,7 @@ export function App() {
           <Editor
             notePath={activePath}
             content={content}
+            notes={notes}
             viewMode={viewMode}
             onChange={handleChange}
             onSave={handleSave}
