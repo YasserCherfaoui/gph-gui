@@ -54,6 +54,9 @@ function applyThemeToRoot(cfg: ThemeConfig) {
   root.style.setProperty("--hl-fn", pal.hl_fn);
   root.style.setProperty("--hl-type", pal.hl_type);
   root.style.setProperty("--editor-font-size", `${cfg.typography.font_size}px`);
+  root.style.setProperty("--font-sans", cfg.typography.font_sans);
+  root.style.setProperty("--font-mono", cfg.typography.font_mono);
+  root.style.setProperty("--radius", `${cfg.typography.border_radius ?? 8}px`);
 }
 
 const LAST_VAULT_KEY = "gph.lastVault";
@@ -905,6 +908,17 @@ export function App() {
                 setStatus(`Applied theme preset: ${cfg.name}`);
               })
               .catch((err) => setStatus(`Theme error: ${String(err)}`));
+          }}
+          onSavePreset={(name) => {
+            void api
+              .saveThemePreset(name, themeConfig)
+              .then(async (path) => {
+                const updated = await api.listThemePresets();
+                setThemePresets(updated);
+                setThemeConfig({ ...themeConfig, name });
+                setStatus(`Saved preset "${name}" to ${path}`);
+              })
+              .catch((err) => setStatus(`Preset save error: ${String(err)}`));
           }}
           onSave={() => {
             void api

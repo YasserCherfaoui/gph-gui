@@ -66,6 +66,7 @@ export interface ThemeTypography {
   font_mono: string;
   font_size: number;
   line_height: number;
+  border_radius: number;
 }
 
 export interface ThemeConfig {

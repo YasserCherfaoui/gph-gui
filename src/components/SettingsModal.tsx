@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { X } from "lucide-react";
 import type { ThemeConfig, ThemePalette } from "../types";
 
@@ -7,6 +8,7 @@ interface SettingsModalProps {
   hasVault: boolean;
   onChange: (next: ThemeConfig) => void;
   onApplyPreset: (preset: string) => void;
+  onSavePreset: (name: string) => void;
   onSave: () => void;
   onClose: () => void;
 }
@@ -29,9 +31,11 @@ export function SettingsModal({
   hasVault,
   onChange,
   onApplyPreset,
+  onSavePreset,
   onSave,
   onClose,
 }: SettingsModalProps) {
+  const [newPresetName, setNewPresetName] = useState("");
   const mode = themeConfig.mode;
   const palette = mode === "dark" ? themeConfig.dark : themeConfig.light;
 
@@ -51,7 +55,8 @@ export function SettingsModal({
           <div>
             <strong>Appearance & Theme Settings</strong>
             <div className="settings-sub">
-              Stored at <code>.gph/theme.toml</code> (also supports <code>theme.json</code>)
+              Stored at <code>.gph/theme.toml</code> · Custom presets in{" "}
+              <code>.gph/themes/</code>
             </div>
           </div>
           <button className="mini-icon-btn" onClick={onClose} title="Close">
@@ -67,7 +72,8 @@ export function SettingsModal({
                 <button
                   key={preset}
                   className={
-                    themeConfig.name.toLowerCase().includes(preset)
+                    themeConfig.name.toLowerCase().replace(/\s+/g, "-") === preset.toLowerCase() ||
+                    themeConfig.name.toLowerCase().includes(preset.toLowerCase())
                       ? "mini-pill active"
                       : "mini-pill"
                   }
@@ -76,6 +82,23 @@ export function SettingsModal({
                   {preset}
                 </button>
               ))}
+            </div>
+            <div className="preset-save-row">
+              <input
+                type="text"
+                placeholder="New preset name (e.g. Midnight Rose)…"
+                value={newPresetName}
+                onChange={(e) => setNewPresetName(e.target.value)}
+              />
+              <button
+                disabled={!hasVault || !newPresetName.trim()}
+                onClick={() => {
+                  onSavePreset(newPresetName.trim());
+                  setNewPresetName("");
+                }}
+              >
+                Save as Preset
+              </button>
             </div>
           </div>
 
@@ -118,7 +141,7 @@ export function SettingsModal({
           </div>
 
           <div className="settings-section">
-            <div className="section-title">Typography</div>
+            <div className="section-title">Typography & Geometry</div>
             <div className="typo-grid">
               <label className="color-field">
                 <span>Font size ({themeConfig.typography.font_size}px)</span>
@@ -158,7 +181,60 @@ export function SettingsModal({
                   }
                 />
               </label>
+              <label className="color-field">
+                <span>Border radius ({themeConfig.typography.border_radius ?? 8}px)</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={18}
+                  step={1}
+                  value={themeConfig.typography.border_radius ?? 8}
+                  onChange={(e) =>
+                    onChange({
+                      ...themeConfig,
+                      typography: {
+                        ...themeConfig.typography,
+                        border_radius: Number(e.target.value),
+                      },
+                    })
+                  }
+                />
+              </label>
+              <label className="color-field">
+                <span>Monospace font</span>
+                <input
+                  className="text-input"
+                  type="text"
+                  value={themeConfig.typography.font_mono}
+                  onChange={(e) =>
+                    onChange({
+                      ...themeConfig,
+                      typography: {
+                        ...themeConfig.typography,
+                        font_mono: e.target.value,
+                      },
+                    })
+                  }
+                />
+              </label>
             </div>
+            <label className="color-field">
+              <span>UI / Sans font</span>
+              <input
+                className="text-input"
+                type="text"
+                value={themeConfig.typography.font_sans}
+                onChange={(e) =>
+                  onChange({
+                    ...themeConfig,
+                    typography: {
+                      ...themeConfig.typography,
+                      font_sans: e.target.value,
+                    },
+                  })
+                }
+              />
+            </label>
           </div>
         </div>
 

@@ -848,3 +848,26 @@ button:disabled {
   border-top: 1px solid var(--border);
   background: var(--ribbon-bg);
 }
+
+.preset-save-row {
+  display: flex;
+  gap: 6px;
+}
+
+.preset-save-row input,
+.text-input {
+  flex: 1;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.preset-save-row input:focus,
+.text-input:focus {
+  border-color: var(--accent);
+}

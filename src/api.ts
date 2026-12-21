@@ -43,4 +43,6 @@ export const api = {
   listThemePresets: () => invoke<string[]>("list_theme_presets"),
   applyThemePreset: (preset: string) =>
     invoke<ThemeConfig>("apply_theme_preset", { preset }),
+  saveThemePreset: (name: string, config: ThemeConfig) =>
+    invoke<string>("save_theme_preset", { name, config }),
 };

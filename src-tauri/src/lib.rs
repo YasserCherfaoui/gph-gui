@@ -228,21 +228,49 @@ fn save_theme(config: ThemeConfig, state: State<'_, AppState>) -> Result<String,
 }
 
 #[tauri::command]
-fn list_theme_presets() -> Vec<String> {
-    ThemeConfig::preset_names()
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+fn list_theme_presets(state: State<'_, AppState>) -> Vec<String> {
+    let guard = state.0.lock().ok();
+    match guard.as_ref().and_then(|g| g.as_ref()) {
+        Some(ctx) => ThemeConfig::list_all_presets(ctx.vault.root()),
+        None => ThemeConfig::preset_names()
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+    }
 }
 
 #[tauri::command]
 fn apply_theme_preset(preset: String, state: State<'_, AppState>) -> Result<ThemeConfig, String> {
-    let cfg = ThemeConfig::from_preset(&preset).map_err(map_err)?;
-    let _ = with_ctx(&state, |ctx| {
-        let target = ThemeConfig::vault_theme_path(ctx.vault.root());
-        cfg.save_to(&target).map_err(map_err)
-    });
+    let root = {
+        let guard = state
+            .0
+            .lock()
+            .map_err(|_| "failed to lock app state".to_string())?;
+        guard.as_ref().map(|ctx| ctx.vault.root().to_path_buf())
+    };
+    let cfg = match root.as_deref() {
+        Some(r) => ThemeConfig::load_preset(r, &preset).map_err(map_err)?,
+        None => ThemeConfig::from_preset(&preset).map_err(map_err)?,
+    };
+    if let Some(r) = root {
+        let target = ThemeConfig::vault_theme_path(&r);
+        cfg.save_to(&target).map_err(map_err)?;
+    }
     Ok(cfg)
+}
+
+#[tauri::command]
+fn save_theme_preset(
+    name: String,
+    config: ThemeConfig,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        let path = config
+            .save_as_preset(ctx.vault.root(), &name)
+            .map_err(map_err)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -269,6 +297,7 @@ pub fn run() {
             save_theme,
             list_theme_presets,
             apply_theme_preset,
+            save_theme_preset,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Graphene Tauri application");
