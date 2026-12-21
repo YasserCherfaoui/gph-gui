@@ -27,6 +27,11 @@ export const api = {
   saveNote: (path: string, content: string) =>
     invoke<void>("save_note", { path, content }),
   createNote: (title: string) => invoke<string>("create_note", { title }),
+  createNoteIn: (folder: string, title: string) =>
+    invoke<string>("create_note_in", { folder, title }),
+  renameNote: (oldPath: string, newPath: string) =>
+    invoke<string>("rename_note", { oldPath, newPath }),
+  deleteNote: (path: string) => invoke<void>("delete_note", { path }),
   openDailyNote: () => invoke<DailyNoteResult>("open_daily_note"),
   searchNotes: (query: string, limit = 25) =>
     invoke<SearchHit[]>("search_notes", { query, limit }),

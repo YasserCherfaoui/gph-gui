@@ -1,13 +1,16 @@
+use std::path::Path;
 use std::sync::Mutex;
 
 use gph_core::index::IndexedNote;
 use gph_core::{Index, NoteLinks, SearchHit, TagCount, Vault};
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Emitter, State};
 
 struct AppContext {
     vault: Vault,
     index: Index,
+    _watcher: Option<RecommendedWatcher>,
 }
 
 #[derive(Default)]
@@ -29,43 +32,85 @@ fn map_err(err: impl ToString) -> String {
     err.to_string()
 }
 
-fn with_ctx<T>(state: &State<'_, AppState>, f: impl FnOnce(&mut AppContext) -> Result<T, String>) -> Result<T, String> {
-    let mut guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
-    let ctx = guard.as_mut().ok_or_else(|| "no vault is currently open".to_string())?;
+fn start_watcher(app: &AppHandle, root: &Path) -> Option<RecommendedWatcher> {
+    let handle = app.clone();
+    let mut watcher = notify::recommended_watcher(move |res: notify::Result<Event>| {
+        if let Ok(event) = res {
+            let touches_md = event.paths.iter().any(|p| {
+                let s = p.to_string_lossy();
+                !s.contains("/.gph/")
+                    && !s.contains("\\.gph\\")
+                    && p.extension()
+                        .and_then(|e| e.to_str())
+                        .map(|e| e.eq_ignore_ascii_case("md"))
+                        .unwrap_or(false)
+            });
+            if touches_md {
+                let _ = handle.emit("vault-changed", ());
+            }
+        }
+    })
+    .ok()?;
+    watcher.watch(root, RecursiveMode::Recursive).ok()?;
+    Some(watcher)
+}
+
+fn with_ctx<T>(
+    state: &State<'_, AppState>,
+    f: impl FnOnce(&mut AppContext) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut guard = state
+        .0
+        .lock()
+        .map_err(|_| "failed to lock app state".to_string())?;
+    let ctx = guard
+        .as_mut()
+        .ok_or_else(|| "no vault is currently open".to_string())?;
     f(ctx)
 }
 
-#[tauri::command]
-fn open_vault(path: String, state: State<'_, AppState>) -> Result<VaultInfo, String> {
-    let vault = Vault::open(&path).map_err(map_err)?;
+fn set_active_vault(
+    app: &AppHandle,
+    state: &State<'_, AppState>,
+    vault: Vault,
+) -> Result<VaultInfo, String> {
     let index = Index::open_and_sync(&vault).map_err(map_err)?;
     let note_count = index.list_notes().map_err(map_err)?.len();
+    let watcher = start_watcher(app, vault.root());
     let info = VaultInfo {
         root: vault.root().to_string_lossy().into_owned(),
         note_count,
     };
-    let mut guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
-    *guard = Some(AppContext { vault, index });
+    let mut guard = state
+        .0
+        .lock()
+        .map_err(|_| "failed to lock app state".to_string())?;
+    *guard = Some(AppContext {
+        vault,
+        index,
+        _watcher: watcher,
+    });
     Ok(info)
 }
 
 #[tauri::command]
-fn init_vault(path: String, state: State<'_, AppState>) -> Result<VaultInfo, String> {
+fn open_vault(path: String, app: AppHandle, state: State<'_, AppState>) -> Result<VaultInfo, String> {
+    let vault = Vault::open(&path).map_err(map_err)?;
+    set_active_vault(&app, &state, vault)
+}
+
+#[tauri::command]
+fn init_vault(path: String, app: AppHandle, state: State<'_, AppState>) -> Result<VaultInfo, String> {
     let vault = Vault::init(&path).map_err(map_err)?;
-    let index = Index::open_and_sync(&vault).map_err(map_err)?;
-    let note_count = index.list_notes().map_err(map_err)?.len();
-    let info = VaultInfo {
-        root: vault.root().to_string_lossy().into_owned(),
-        note_count,
-    };
-    let mut guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
-    *guard = Some(AppContext { vault, index });
-    Ok(info)
+    set_active_vault(&app, &state, vault)
 }
 
 #[tauri::command]
 fn get_vault_info(state: State<'_, AppState>) -> Result<Option<VaultInfo>, String> {
-    let guard = state.0.lock().map_err(|_| "failed to lock app state".to_string())?;
+    let guard = state
+        .0
+        .lock()
+        .map_err(|_| "failed to lock app state".to_string())?;
     match guard.as_ref() {
         Some(ctx) => Ok(Some(VaultInfo {
             root: ctx.vault.root().to_string_lossy().into_owned(),
@@ -106,6 +151,32 @@ fn create_note(title: String, state: State<'_, AppState>) -> Result<String, Stri
 }
 
 #[tauri::command]
+fn create_note_in(folder: String, title: String, state: State<'_, AppState>) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        let rel = ctx.vault.create_note_in(&folder, &title).map_err(map_err)?;
+        ctx.index.refresh_note(&ctx.vault, &rel).map_err(map_err)?;
+        Ok(rel)
+    })
+}
+
+#[tauri::command]
+fn rename_note(old_path: String, new_path: String, state: State<'_, AppState>) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        let moved = ctx.vault.rename_note(&old_path, &new_path).map_err(map_err)?;
+        ctx.index.sync(&ctx.vault).map_err(map_err)?;
+        Ok(moved)
+    })
+}
+
+#[tauri::command]
+fn delete_note(path: String, state: State<'_, AppState>) -> Result<(), String> {
+    with_ctx(&state, |ctx| {
+        ctx.vault.delete_note(&path).map_err(map_err)?;
+        ctx.index.sync(&ctx.vault).map_err(map_err)
+    })
+}
+
+#[tauri::command]
 fn open_daily_note(state: State<'_, AppState>) -> Result<DailyNoteResult, String> {
     with_ctx(&state, |ctx| {
         let (path, created) = ctx.vault.ensure_daily_note(None).map_err(map_err)?;
@@ -115,7 +186,11 @@ fn open_daily_note(state: State<'_, AppState>) -> Result<DailyNoteResult, String
 }
 
 #[tauri::command]
-fn search_notes(query: String, limit: Option<usize>, state: State<'_, AppState>) -> Result<Vec<SearchHit>, String> {
+fn search_notes(
+    query: String,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Vec<SearchHit>, String> {
     with_ctx(&state, |ctx| {
         ctx.index.search(&query, limit.unwrap_or(25)).map_err(map_err)
     })
@@ -144,6 +219,9 @@ pub fn run() {
             read_note,
             save_note,
             create_note,
+            create_note_in,
+            rename_note,
+            delete_note,
             open_daily_note,
             search_notes,
             get_links,

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
   Calendar,
   FileText,
   FolderOpen,
   Link2,
+  Pencil,
   Plus,
   Save,
   Search,
   Tag,
+  Trash2,
 } from "lucide-react";
 import { api, pickVaultFolder } from "./api";
 import { Editor, type ViewMode } from "./components/Editor";
@@ -98,6 +101,23 @@ export function App() {
   }, [loadVault]);
 
   useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let timer: number | undefined;
+    void listen("vault-changed", () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void refreshMetadata(activePath);
+      }, 250);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      if (unlisten) unlisten();
+    };
+  }, [activePath, refreshMetadata]);
+
+  useEffect(() => {
     if (!vault || !searchQuery.trim()) {
       setSearchHits([]);
       return;
@@ -155,16 +175,55 @@ export function App() {
     if (folder) await loadVault(folder, true);
   };
 
-  const handleNewNote = async () => {
+  const handleNewNote = async (folder = "") => {
     if (!vault) return;
-    const title = window.prompt("New note title:");
+    const promptLabel = folder ? `New note title in ${folder}/:` : "New note title:";
+    const title = window.prompt(promptLabel);
     if (!title || !title.trim()) return;
     try {
-      const path = await api.createNote(title.trim());
+      const path = folder
+        ? await api.createNoteIn(folder, title.trim())
+        : await api.createNote(title.trim());
       await refreshMetadata(path);
       await openNote(path);
     } catch (err) {
       setStatus(`Create error: ${String(err)}`);
+    }
+  };
+
+  const handleRenameNote = async () => {
+    if (!activePath) return;
+    const next = window.prompt("Rename / move note to (vault-relative path):", activePath);
+    if (!next || !next.trim() || next.trim() === activePath) return;
+    try {
+      const moved = await api.renameNote(activePath, next.trim());
+      await refreshMetadata(moved);
+      await openNote(moved);
+      setStatus(`Renamed to ${moved}`);
+    } catch (err) {
+      setStatus(`Rename error: ${String(err)}`);
+    }
+  };
+
+  const handleDeleteNote = async () => {
+    if (!activePath) return;
+    if (!window.confirm(`Delete "${activePath}" permanently from disk?`)) return;
+    const target = activePath;
+    try {
+      await api.deleteNote(target);
+      const list = await api.listNotes();
+      setNotes(list);
+      setTags(await api.listTags());
+      if (list.length > 0) {
+        await openNote(list[0].path);
+      } else {
+        setActivePath(null);
+        setContent("");
+        setLinks(null);
+      }
+      setStatus(`Deleted ${target}`);
+    } catch (err) {
+      setStatus(`Delete error: ${String(err)}`);
     }
   };
 
@@ -235,7 +294,7 @@ export function App() {
             <Calendar size={15} />
             <span>Daily</span>
           </button>
-          <button onClick={handleNewNote} disabled={!vault} title="New note">
+          <button onClick={() => void handleNewNote("")} disabled={!vault} title="New note">
             <Plus size={15} />
             <span>New</span>
           </button>
@@ -274,8 +333,15 @@ export function App() {
           ) : (
             groupedNotes.map(([folder, items]) => (
               <div className="nav-section" key={folder}>
-                <div className="section-title">
-                  {folder === "/" ? "Notes" : folder}
+                <div className="section-title section-title-row">
+                  <span>{folder === "/" ? "Notes" : folder}</span>
+                  <button
+                    className="mini-icon-btn"
+                    onClick={() => void handleNewNote(folder === "/" ? "" : folder)}
+                    title={folder === "/" ? "New note in root" : `New note in ${folder}`}
+                  >
+                    <Plus size={12} />
+                  </button>
                 </div>
                 {items.map((n) => (
                   <button
@@ -338,6 +404,21 @@ export function App() {
               ))}
             </div>
             <button
+              onClick={() => void handleRenameNote()}
+              disabled={!activePath}
+              title="Rename / move note"
+            >
+              <Pencil size={13} />
+            </button>
+            <button
+              className="danger-btn"
+              onClick={() => void handleDeleteNote()}
+              disabled={!activePath}
+              title="Delete note"
+            >
+              <Trash2 size={13} />
+            </button>
+            <button
               className="save-btn"
               onClick={handleSave}
               disabled={!activePath || !dirty}
@@ -381,10 +462,13 @@ export function App() {
             links.backlinks.map((b, i) => (
               <button
                 key={`${b.note_path}-${i}`}
-                className="link-item"
+                className="link-item link-item-col"
                 onClick={() => openNote(b.note_path)}
               >
                 <span dir="auto">← {b.note_path}</span>
+                {b.context && (
+                  <small className="link-context" dir="auto">{b.context}</small>
+                )}
               </button>
             ))
           ) : (

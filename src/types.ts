@@ -25,6 +25,7 @@ export interface LinkEntry {
   note_path: string;
   target_raw: string;
   target_path: string | null;
+  context?: string | null;
 }
 
 export interface NoteLinks {
