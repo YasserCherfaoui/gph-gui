@@ -390,7 +390,22 @@ export function App() {
   const vaultName = vault ? vault.root.split(/[/\\]/).pop() ?? "Vault" : "No Vault";
 
   return (
-    <div className="app-shell">
+    <div className="app-frame">
+      <div className="custom-titlebar" data-tauri-drag-region>
+        <span className="titlebar-brand" data-tauri-drag-region>
+          <span className="ribbon-brand" style={{ width: 16, height: 16, fontSize: 10, margin: 0 }}>G</span>
+          Graphene
+        </span>
+        <span className="titlebar-sep" data-tauri-drag-region>·</span>
+        <span className="titlebar-path" data-tauri-drag-region>{vaultName}</span>
+        {activePath && (
+          <>
+            <span className="titlebar-sep" data-tauri-drag-region>/</span>
+            <span className="titlebar-path" data-tauri-drag-region>{activePath}</span>
+          </>
+        )}
+      </div>
+      <div className="app-shell">
       {/* Slim Obsidian-style activity ribbon */}
       <nav className="ribbon" aria-label="Primary actions">
         <div className="ribbon-brand" title="Graphene (gph)">G</div>
@@ -800,6 +815,7 @@ export function App() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

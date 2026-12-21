@@ -60,9 +60,53 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
-.app-shell {
+.app-frame {
   display: flex;
+  flex-direction: column;
   height: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.custom-titlebar {
+  height: 32px;
+  flex-shrink: 0;
+  background: var(--ribbon-bg);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px 0 76px;
+  font-size: 12px;
+  color: var(--muted);
+  user-select: none;
+  -webkit-app-region: drag;
+  gap: 8px;
+}
+
+.titlebar-brand {
+  color: var(--text);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.titlebar-sep {
+  opacity: 0.4;
+}
+
+.titlebar-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 55vw;
+}
+
+.app-shell {
+  flex: 1;
+  display: flex;
+  min-height: 0;
   overflow: hidden;
   background: var(--bg);
 }
