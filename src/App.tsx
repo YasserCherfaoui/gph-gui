@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   Calendar,
+  Clock,
   FileText,
   FolderOpen,
   Link2,
+  Moon,
   Pencil,
   Plus,
   Save,
   Search,
+  Sun,
   Tag,
   Trash2,
 } from "lucide-react";
@@ -23,6 +26,35 @@ import type {
 } from "./types";
 
 const LAST_VAULT_KEY = "gph.lastVault";
+const THEME_KEY = "gph.theme";
+const FONT_SIZE_KEY = "gph.fontSize";
+
+type SortMode = "alpha" | "recent";
+type ThemeMode = "dark" | "light";
+
+function parseFrontmatterPreview(raw: string): { title?: string; tags: string[] } | null {
+  if (!raw.startsWith("---\n") && !raw.startsWith("---\r\n")) return null;
+  const rest = raw.slice(raw.indexOf("\n") + 1);
+  const endIdx = rest.search(/^---\s*$/m);
+  if (endIdx < 0) return null;
+  const block = rest.slice(0, endIdx);
+  let title: string | undefined;
+  const tags: string[] = [];
+  for (const line of block.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (trimmed.toLowerCase().startsWith("title:")) {
+      title = trimmed.slice(6).trim().replace(/^["']|["']$/g, "");
+    } else if (trimmed.toLowerCase().startsWith("tags:")) {
+      const val = trimmed.slice(5).trim().replace(/^\[|\]$/g, "");
+      for (const t of val.split(/[\s,]+/)) {
+        const clean = t.trim().replace(/^["'#]|["']$/g, "");
+        if (clean) tags.push(clean);
+      }
+    }
+  }
+  if (!title && tags.length === 0) return null;
+  return { title, tags };
+}
 
 export function App() {
   const [vault, setVault] = useState<VaultInfo | null>(null);
@@ -35,8 +67,58 @@ export function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>("split");
+  const [sortMode, setSortMode] = useState<SortMode>("alpha");
+  const [showRecent, setShowRecent] = useState(true);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherQuery, setSwitcherQuery] = useState("");
+  const [switcherIdx, setSwitcherIdx] = useState(0);
+  const [theme, setTheme] = useState<ThemeMode>(
+    () => (localStorage.getItem(THEME_KEY) as ThemeMode) || "dark",
+  );
+  const [fontSize, setFontSize] = useState<number>(
+    () => Number(localStorage.getItem(FONT_SIZE_KEY)) || 14,
+  );
   const [status, setStatus] = useState("Open a local Markdown vault to begin.");
   const saveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem(THEME_KEY, theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.style.setProperty("--editor-font-size", `${fontSize}px`);
+    localStorage.setItem(FONT_SIZE_KEY, String(fontSize));
+  }, [fontSize]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      if (!mod) {
+        if (e.key === "Escape" && switcherOpen) {
+          setSwitcherOpen(false);
+        }
+        return;
+      }
+      if (e.key.toLowerCase() === "o" || e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        setSwitcherQuery("");
+        setSwitcherIdx(0);
+        setSwitcherOpen(true);
+      } else if (e.key === "=" || e.key === "+") {
+        e.preventDefault();
+        setFontSize((s) => Math.min(24, s + 1));
+      } else if (e.key === "-") {
+        e.preventDefault();
+        setFontSize((s) => Math.max(11, s - 1));
+      } else if (e.key === "0") {
+        e.preventDefault();
+        setFontSize(14);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [switcherOpen]);
 
   const refreshMetadata = useCallback(async (selectedPath?: string | null) => {
     const [noteList, tagList] = await Promise.all([
@@ -51,22 +133,19 @@ export function App() {
     }
   }, []);
 
-  const openNote = useCallback(
-    async (relPath: string) => {
-      try {
-        const raw = await api.readNote(relPath);
-        setActivePath(relPath);
-        setContent(raw);
-        setDirty(false);
-        const noteLinks = await api.getLinks(relPath);
-        setLinks(noteLinks);
-        setStatus(`Opened ${relPath}`);
-      } catch (err) {
-        setStatus(`Error opening note: ${String(err)}`);
-      }
-    },
-    [],
-  );
+  const openNote = useCallback(async (relPath: string) => {
+    try {
+      const raw = await api.readNote(relPath);
+      setActivePath(relPath);
+      setContent(raw);
+      setDirty(false);
+      const noteLinks = await api.getLinks(relPath);
+      setLinks(noteLinks);
+      setStatus(`Opened ${relPath}`);
+    } catch (err) {
+      setStatus(`Error opening note: ${String(err)}`);
+    }
+  }, []);
 
   const loadVault = useCallback(
     async (path: string, initialize = false) => {
@@ -260,9 +339,22 @@ export function App() {
     }
   };
 
+  const recentNotes = useMemo(
+    () =>
+      [...notes]
+        .sort((a, b) => b.modified_unix - a.modified_unix)
+        .slice(0, 5),
+    [notes],
+  );
+
   const groupedNotes = useMemo(() => {
+    const sorted = [...notes].sort((a, b) =>
+      sortMode === "recent"
+        ? b.modified_unix - a.modified_unix
+        : a.path.localeCompare(b.path),
+    );
     const groups = new Map<string, IndexedNote[]>();
-    for (const n of notes) {
+    for (const n of sorted) {
       const parts = n.path.split("/");
       const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : "/";
       const existing = groups.get(folder) ?? [];
@@ -270,7 +362,21 @@ export function App() {
       groups.set(folder, existing);
     }
     return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [notes]);
+  }, [notes, sortMode]);
+
+  const switcherResults = useMemo(() => {
+    const q = switcherQuery.trim().toLowerCase();
+    const pool = [...notes].sort((a, b) => b.modified_unix - a.modified_unix);
+    if (!q) return pool.slice(0, 15);
+    return pool
+      .filter(
+        (n) =>
+          n.path.toLowerCase().includes(q) || n.title.toLowerCase().includes(q),
+      )
+      .slice(0, 15);
+  }, [notes, switcherQuery]);
+
+  const fmPreview = useMemo(() => parseFrontmatterPreview(content), [content]);
 
   return (
     <div className="app-shell">
@@ -278,6 +384,14 @@ export function App() {
         <div className="sidebar-brand">
           <span className="brand-dot" />
           <strong>Graphene</strong>
+          <button
+            className="mini-icon-btn"
+            style={{ marginLeft: "auto" }}
+            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+            title="Toggle Dark / Light theme"
+          >
+            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
           <span className="brand-badge">gph</span>
         </div>
 
@@ -304,14 +418,64 @@ export function App() {
           <Search size={14} />
           <input
             type="text"
-            placeholder="Instant search…"
+            placeholder="Instant search… (⌘O quick switch)"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             disabled={!vault}
           />
         </div>
 
+        <div className="sort-row">
+          <button
+            className={`mini-pill ${sortMode === "alpha" ? "active" : ""}`}
+            onClick={() => setSortMode("alpha")}
+          >
+            A–Z
+          </button>
+          <button
+            className={`mini-pill ${sortMode === "recent" ? "active" : ""}`}
+            onClick={() => setSortMode("recent")}
+          >
+            Recent
+          </button>
+          <button
+            className="mini-pill"
+            onClick={() => {
+              setSwitcherQuery("");
+              setSwitcherIdx(0);
+              setSwitcherOpen(true);
+            }}
+            disabled={!vault}
+          >
+            ⌘O
+          </button>
+        </div>
+
         <div className="sidebar-scroll">
+          {!searchQuery.trim() && recentNotes.length > 0 && (
+            <div className="nav-section">
+              <div
+                className="section-title clickable"
+                onClick={() => setShowRecent((r) => !r)}
+              >
+                <Clock size={11} />
+                <span>{showRecent ? "▾" : "▸"} Recent ({recentNotes.length})</span>
+              </div>
+              {showRecent &&
+                recentNotes.map((n) => (
+                  <button
+                    key={`rec-${n.path}`}
+                    className={`nav-item ${activePath === n.path ? "active" : ""}`}
+                    onClick={() => openNote(n.path)}
+                    title={n.path}
+                  >
+                    <FileText size={13} />
+                    <span dir="auto">{n.path.split("/").pop()}</span>
+                  </button>
+                ))}
+            </div>
+          )}
+
           {searchQuery.trim() ? (
             <div className="nav-section">
               <div className="section-title">Search ({searchHits.length})</div>
@@ -430,6 +594,21 @@ export function App() {
           </div>
         </header>
 
+        {activePath && fmPreview && (
+          <div className="props-bar" dir="auto">
+            {fmPreview.title && (
+              <span className="prop-item">
+                <strong>title:</strong> {fmPreview.title}
+              </span>
+            )}
+            {fmPreview.tags.length > 0 && (
+              <span className="prop-item">
+                <strong>tags:</strong> {fmPreview.tags.map((t) => `#${t}`).join(" ")}
+              </span>
+            )}
+          </div>
+        )}
+
         {activePath ? (
           <Editor
             notePath={activePath}
@@ -497,6 +676,63 @@ export function App() {
           )}
         </div>
       </aside>
+
+      {switcherOpen && (
+        <div
+          className="modal-backdrop"
+          onClick={() => setSwitcherOpen(false)}
+        >
+          <div className="switcher-modal" onClick={(e) => e.stopPropagation()}>
+            <input
+              autoFocus
+              type="text"
+              placeholder="Jump to note… (↑/↓, Enter, Esc)"
+              value={switcherQuery}
+              onChange={(e) => {
+                setSwitcherQuery(e.target.value);
+                setSwitcherIdx(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowDown") {
+                  e.preventDefault();
+                  setSwitcherIdx((i) =>
+                    Math.min(Math.max(switcherResults.length - 1, 0), i + 1),
+                  );
+                } else if (e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setSwitcherIdx((i) => Math.max(0, i - 1));
+                } else if (e.key === "Enter") {
+                  const chosen = switcherResults[switcherIdx];
+                  if (chosen) {
+                    setSwitcherOpen(false);
+                    void openNote(chosen.path);
+                  }
+                } else if (e.key === "Escape") {
+                  setSwitcherOpen(false);
+                }
+              }}
+            />
+            <div className="switcher-results">
+              {switcherResults.map((n, i) => (
+                <button
+                  key={n.path}
+                  className={`nav-item ${i === switcherIdx ? "active" : ""}`}
+                  onClick={() => {
+                    setSwitcherOpen(false);
+                    void openNote(n.path);
+                  }}
+                >
+                  <FileText size={14} />
+                  <span dir="auto">{n.path}</span>
+                </button>
+              ))}
+              {switcherResults.length === 0 && (
+                <div className="empty-hint">No matching notes</div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
