@@ -15,11 +15,26 @@ import {
   type CompletionResult,
 } from "@codemirror/autocomplete";
 import { markdown } from "@codemirror/lang-markdown";
-import { marked } from "marked";
+import { languages } from "@codemirror/language-data";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { tags as t } from "@lezer/highlight";
+import hljs from "highlight.js";
+import mermaid from "mermaid";
+import { Marked } from "marked";
 import type { IndexedNote } from "../types";
 
 const wikiLinkMark = Decoration.mark({ class: "cm-wikilink" });
 const tagMark = Decoration.mark({ class: "cm-gph-tag" });
+
+const editorHighlightStyle = HighlightStyle.define([
+  { tag: t.keyword, color: "var(--hl-keyword)" },
+  { tag: [t.string, t.regexp], color: "var(--hl-string)" },
+  { tag: [t.comment, t.meta], color: "var(--hl-comment)", fontStyle: "italic" },
+  { tag: [t.number, t.bool, t.atom], color: "var(--hl-number)" },
+  { tag: [t.function(t.variableName), t.labelName], color: "var(--hl-fn)" },
+  { tag: [t.typeName, t.className], color: "var(--hl-type)" },
+  { tag: t.heading, color: "var(--accent)", fontWeight: "700" },
+]);
 
 function buildDecorations(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
@@ -59,6 +74,41 @@ const syntaxPlugin = ViewPlugin.fromClass(
   { decorations: (v) => v.decorations },
 );
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function createMarkdownRenderer(): Marked {
+  const instance = new Marked();
+  instance.use({
+    renderer: {
+      code({ text, lang }) {
+        const cleanLang = (lang ?? "").trim().split(/\s+/)[0].toLowerCase();
+        if (cleanLang === "mermaid") {
+          return `<div class="mermaid-block" data-mermaid="${encodeURIComponent(text)}"><pre class="mermaid-loading">${escapeHtml(text)}</pre></div>`;
+        }
+        let highlighted: string;
+        if (cleanLang && hljs.getLanguage(cleanLang)) {
+          highlighted = hljs.highlight(text, { language: cleanLang }).value;
+        } else {
+          highlighted = hljs.highlightAuto(text).value;
+        }
+        const badge = cleanLang
+          ? `<span class="code-lang-badge">${escapeHtml(cleanLang)}</span>`
+          : "";
+        return `<div class="code-block-wrap">${badge}<pre><code class="hljs language-${escapeHtml(cleanLang)}">${highlighted}</code></pre></div>`;
+      },
+    },
+  });
+  return instance;
+}
+
+const markedInstance = createMarkdownRenderer();
+
 function wrapSelection(view: EditorView, delim: string): boolean {
   const sel = view.state.selection.main;
   const selected = view.state.doc.sliceString(sel.from, sel.to);
@@ -82,22 +132,27 @@ interface EditorProps {
   notePath: string;
   content: string;
   notes: IndexedNote[];
+  theme: "dark" | "light";
   viewMode: ViewMode;
   onChange: (value: string) => void;
   onSave: () => void;
   onOpenWikiLink: (target: string) => void;
 }
 
+let mermaidSeq = 0;
+
 export function Editor({
   notePath,
   content,
   notes,
+  theme,
   viewMode,
   onChange,
   onSave,
   onOpenWikiLink,
 }: EditorProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const callbacksRef = useRef({ onChange, onSave, onOpenWikiLink, notes });
   callbacksRef.current = { onChange, onSave, onOpenWikiLink, notes };
@@ -126,7 +181,8 @@ export function Editor({
       doc: content,
       extensions: [
         history(),
-        markdown(),
+        markdown({ codeLanguages: languages }),
+        syntaxHighlighting(editorHighlightStyle),
         syntaxPlugin,
         autocompletion({ override: [wikiCompletion] }),
         EditorView.lineWrapping,
@@ -191,8 +247,43 @@ export function Editor({
         return `<a href="gph://note/${encoded}" class="preview-wikilink">${label}</a>`;
       },
     );
-    return marked.parse(withLinks, { async: false }) as string;
+    return markedInstance.parse(withLinks, { async: false }) as string;
   }, [content, viewMode]);
+
+  useEffect(() => {
+    if (viewMode === "edit" || !previewRef.current) return;
+    const blocks = previewRef.current.querySelectorAll<HTMLDivElement>(".mermaid-block");
+    if (blocks.length === 0) return;
+
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: theme === "dark" ? "dark" : "default",
+      securityLevel: "loose",
+    });
+
+    let cancelled = false;
+    blocks.forEach((block) => {
+      const encoded = block.dataset.mermaid ?? "";
+      const code = decodeURIComponent(encoded);
+      const id = `gph-mermaid-${++mermaidSeq}`;
+      mermaid
+        .render(id, code)
+        .then(({ svg }) => {
+          if (!cancelled) {
+            block.innerHTML = svg;
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            block.innerHTML = `<div class="mermaid-error">Mermaid error: ${escapeHtml(String(err))}</div><pre>${escapeHtml(code)}</pre>`;
+          }
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [previewHtml, theme, viewMode]);
 
   const handlePreviewClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -213,6 +304,7 @@ export function Editor({
       )}
       {viewMode !== "edit" && (
         <div
+          ref={previewRef}
           className="preview-pane"
           dir="auto"
           onClick={handlePreviewClick}

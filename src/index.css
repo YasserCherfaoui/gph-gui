@@ -8,6 +8,12 @@
   --accent: #6ea8fe;
   --accent-soft: rgba(110, 168, 254, 0.14);
   --tag: #a78bfa;
+  --hl-keyword: #c084fc;
+  --hl-string: #86efac;
+  --hl-comment: #64748b;
+  --hl-number: #fbbf24;
+  --hl-fn: #60a5fa;
+  --hl-type: #2dd4bf;
   --editor-font-size: 14px;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "SF Pro Text",
     "Noto Sans Arabic", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji",
@@ -26,6 +32,12 @@
   --accent: #2563eb;
   --accent-soft: rgba(37, 99, 235, 0.12);
   --tag: #7c3aed;
+  --hl-keyword: #7c3aed;
+  --hl-string: #15803d;
+  --hl-comment: #64748b;
+  --hl-number: #b45309;
+  --hl-fn: #1d4ed8;
+  --hl-type: #0f766e;
 }
 
 * {
@@ -503,4 +515,80 @@ button:disabled {
   max-height: 320px;
   overflow-y: auto;
   padding: 6px;
+}
+
+/* Syntax highlighting (highlight.js) */
+.code-block-wrap {
+  position: relative;
+  margin: 0.75em 0;
+}
+
+.code-lang-badge {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal {
+  color: var(--hl-keyword);
+}
+
+.hljs-string,
+.hljs-attr,
+.hljs-template-variable {
+  color: var(--hl-string);
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--hl-comment);
+  font-style: italic;
+}
+
+.hljs-number,
+.hljs-symbol,
+.hljs-bullet {
+  color: var(--hl-number);
+}
+
+.hljs-title,
+.hljs-function,
+.hljs-section {
+  color: var(--hl-fn);
+}
+
+.hljs-type,
+.hljs-built_in,
+.hljs-class .hljs-title {
+  color: var(--hl-type);
+}
+
+/* Mermaid diagrams */
+.mermaid-block {
+  margin: 0.9em 0;
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+}
+
+.mermaid-block svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.mermaid-error {
+  color: #ef4444;
+  font-size: 12px;
+  margin-bottom: 6px;
 }

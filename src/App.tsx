@@ -614,6 +614,7 @@ export function App() {
             notePath={activePath}
             content={content}
             notes={notes}
+            theme={theme}
             viewMode={viewMode}
             onChange={handleChange}
             onSave={handleSave}
