@@ -3,10 +3,13 @@ import { listen } from "@tauri-apps/api/event";
 import {
   Calendar,
   Clock,
+  Command,
   FileText,
   FolderOpen,
   Link2,
   Moon,
+  PanelLeft,
+  PanelRight,
   Pencil,
   Plus,
   Save,
@@ -69,6 +72,8 @@ export function App() {
   const [viewMode, setViewMode] = useState<ViewMode>("split");
   const [sortMode, setSortMode] = useState<SortMode>("alpha");
   const [showRecent, setShowRecent] = useState(true);
+  const [showLeft, setShowLeft] = useState(true);
+  const [showRight, setShowRight] = useState(true);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [switcherQuery, setSwitcherQuery] = useState("");
   const [switcherIdx, setSwitcherIdx] = useState(0);
@@ -80,6 +85,7 @@ export function App() {
   );
   const [status, setStatus] = useState("Open a local Markdown vault to begin.");
   const saveTimerRef = useRef<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -164,7 +170,7 @@ export function App() {
           setContent("");
           setLinks(null);
         }
-        setStatus(`Vault ready: ${info.root} (${info.note_count} notes)`);
+        setStatus(`Vault ready (${info.note_count} notes)`);
       } catch (err) {
         setStatus(`Vault error: ${String(err)}`);
       }
@@ -377,183 +383,229 @@ export function App() {
   }, [notes, switcherQuery]);
 
   const fmPreview = useMemo(() => parseFrontmatterPreview(content), [content]);
+  const wordCount = useMemo(
+    () => (content.trim() ? content.trim().split(/\s+/).length : 0),
+    [content],
+  );
+  const vaultName = vault ? vault.root.split(/[/\\]/).pop() ?? "Vault" : "No Vault";
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <span className="brand-dot" />
-          <strong>Graphene</strong>
-          <button
-            className="mini-icon-btn"
-            style={{ marginLeft: "auto" }}
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-            title="Toggle Dark / Light theme"
-          >
-            {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />}
-          </button>
-          <span className="brand-badge">gph</span>
-        </div>
+      {/* Slim Obsidian-style activity ribbon */}
+      <nav className="ribbon" aria-label="Primary actions">
+        <div className="ribbon-brand" title="Graphene (gph)">G</div>
+        <button
+          className="ribbon-btn"
+          onClick={handlePickVault}
+          title="Open or switch vault"
+        >
+          <FolderOpen size={16} />
+        </button>
+        <button
+          className="ribbon-btn"
+          onClick={() => {
+            setShowLeft(true);
+            window.setTimeout(() => searchInputRef.current?.focus(), 40);
+          }}
+          disabled={!vault}
+          title="Instant search"
+        >
+          <Search size={16} />
+        </button>
+        <button
+          className="ribbon-btn"
+          onClick={() => {
+            setSwitcherQuery("");
+            setSwitcherIdx(0);
+            setSwitcherOpen(true);
+          }}
+          disabled={!vault}
+          title="Quick switcher (Cmd/Ctrl+O)"
+        >
+          <Command size={16} />
+        </button>
+        <button
+          className="ribbon-btn"
+          onClick={handleDailyNote}
+          disabled={!vault}
+          title="Today's daily note"
+        >
+          <Calendar size={16} />
+        </button>
+        <button
+          className="ribbon-btn"
+          onClick={() => void handleNewNote("")}
+          disabled={!vault}
+          title="New note"
+        >
+          <Plus size={16} />
+        </button>
+        <div className="ribbon-spacer" />
+        <button
+          className={`ribbon-btn ${showLeft ? "active" : ""}`}
+          onClick={() => setShowLeft((v) => !v)}
+          title="Toggle explorer sidebar"
+        >
+          <PanelLeft size={16} />
+        </button>
+        <button
+          className={`ribbon-btn ${showRight ? "active" : ""}`}
+          onClick={() => setShowRight((v) => !v)}
+          title="Toggle backlinks inspector"
+        >
+          <PanelRight size={16} />
+        </button>
+        <button
+          className="ribbon-btn"
+          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          title="Toggle Dark / Light theme"
+        >
+          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
+      </nav>
 
-        <div className="sidebar-actions">
-          <button onClick={handlePickVault} title="Open or initialize vault">
-            <FolderOpen size={15} />
-            <span>{vault ? "Switch Vault" : "Open Vault"}</span>
-          </button>
-          <button
-            onClick={handleDailyNote}
-            disabled={!vault}
-            title="Today's daily note"
-          >
-            <Calendar size={15} />
-            <span>Daily</span>
-          </button>
-          <button onClick={() => void handleNewNote("")} disabled={!vault} title="New note">
-            <Plus size={15} />
-            <span>New</span>
-          </button>
-        </div>
+      {showLeft && (
+        <aside className="sidebar">
+          <div className="sidebar-header">
+            <span className="vault-label" title={vault?.root}>
+              {vaultName}
+            </span>
+            <button
+              className="mini-icon-btn"
+              onClick={() => void handleNewNote("")}
+              disabled={!vault}
+              title="New note"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
 
-        <div className="search-box">
-          <Search size={14} />
-          <input
-            type="text"
-            placeholder="Instant search… (⌘O quick switch)"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            disabled={!vault}
-          />
-        </div>
+          <div className="search-box">
+            <Search size={13} />
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder="Search notes…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              disabled={!vault}
+            />
+          </div>
 
-        <div className="sort-row">
-          <button
-            className={`mini-pill ${sortMode === "alpha" ? "active" : ""}`}
-            onClick={() => setSortMode("alpha")}
-          >
-            A–Z
-          </button>
-          <button
-            className={`mini-pill ${sortMode === "recent" ? "active" : ""}`}
-            onClick={() => setSortMode("recent")}
-          >
-            Recent
-          </button>
-          <button
-            className="mini-pill"
-            onClick={() => {
-              setSwitcherQuery("");
-              setSwitcherIdx(0);
-              setSwitcherOpen(true);
-            }}
-            disabled={!vault}
-          >
-            ⌘O
-          </button>
-        </div>
+          <div className="sort-row">
+            <button
+              className={`mini-pill ${sortMode === "alpha" ? "active" : ""}`}
+              onClick={() => setSortMode("alpha")}
+            >
+              A–Z
+            </button>
+            <button
+              className={`mini-pill ${sortMode === "recent" ? "active" : ""}`}
+              onClick={() => setSortMode("recent")}
+            >
+              Recent
+            </button>
+          </div>
 
-        <div className="sidebar-scroll">
-          {!searchQuery.trim() && recentNotes.length > 0 && (
-            <div className="nav-section">
-              <div
-                className="section-title clickable"
-                onClick={() => setShowRecent((r) => !r)}
-              >
-                <Clock size={11} />
-                <span>{showRecent ? "▾" : "▸"} Recent ({recentNotes.length})</span>
-              </div>
-              {showRecent &&
-                recentNotes.map((n) => (
-                  <button
-                    key={`rec-${n.path}`}
-                    className={`nav-item ${activePath === n.path ? "active" : ""}`}
-                    onClick={() => openNote(n.path)}
-                    title={n.path}
-                  >
-                    <FileText size={13} />
-                    <span dir="auto">{n.path.split("/").pop()}</span>
-                  </button>
-                ))}
-            </div>
-          )}
-
-          {searchQuery.trim() ? (
-            <div className="nav-section">
-              <div className="section-title">Search ({searchHits.length})</div>
-              {searchHits.length === 0 ? (
-                <div className="empty-hint">No matches</div>
-              ) : (
-                searchHits.map((hit) => (
-                  <button
-                    key={hit.path}
-                    className={`nav-item ${activePath === hit.path ? "active" : ""}`}
-                    onClick={() => openNote(hit.path)}
-                  >
-                    <FileText size={14} />
-                    <span dir="auto">{hit.title || hit.path}</span>
-                  </button>
-                ))
-              )}
-            </div>
-          ) : (
-            groupedNotes.map(([folder, items]) => (
-              <div className="nav-section" key={folder}>
-                <div className="section-title section-title-row">
-                  <span>{folder === "/" ? "Notes" : folder}</span>
-                  <button
-                    className="mini-icon-btn"
-                    onClick={() => void handleNewNote(folder === "/" ? "" : folder)}
-                    title={folder === "/" ? "New note in root" : `New note in ${folder}`}
-                  >
-                    <Plus size={12} />
-                  </button>
+          <div className="sidebar-scroll">
+            {!searchQuery.trim() && recentNotes.length > 0 && (
+              <div className="nav-section">
+                <div
+                  className="section-title clickable"
+                  onClick={() => setShowRecent((r) => !r)}
+                >
+                  <Clock size={11} />
+                  <span>{showRecent ? "▾" : "▸"} Recent ({recentNotes.length})</span>
                 </div>
-                {items.map((n) => (
-                  <button
-                    key={n.path}
-                    className={`nav-item ${activePath === n.path ? "active" : ""}`}
-                    onClick={() => openNote(n.path)}
-                    title={n.path}
-                  >
-                    <FileText size={14} />
-                    <span dir="auto">{n.path.split("/").pop()}</span>
-                  </button>
-                ))}
+                {showRecent &&
+                  recentNotes.map((n) => (
+                    <button
+                      key={`rec-${n.path}`}
+                      className={`nav-item ${activePath === n.path ? "active" : ""}`}
+                      onClick={() => openNote(n.path)}
+                      title={n.path}
+                    >
+                      <FileText size={13} />
+                      <span dir="auto">{n.path.split("/").pop()}</span>
+                    </button>
+                  ))}
               </div>
-            ))
-          )}
+            )}
 
-          {tags.length > 0 && (
-            <div className="nav-section">
-              <div className="section-title">
-                <Tag size={12} /> Tags ({tags.length})
+            {searchQuery.trim() ? (
+              <div className="nav-section">
+                <div className="section-title">Search ({searchHits.length})</div>
+                {searchHits.length === 0 ? (
+                  <div className="empty-hint">No matches</div>
+                ) : (
+                  searchHits.map((hit) => (
+                    <button
+                      key={hit.path}
+                      className={`nav-item ${activePath === hit.path ? "active" : ""}`}
+                      onClick={() => openNote(hit.path)}
+                    >
+                      <FileText size={13} />
+                      <span dir="auto">{hit.title || hit.path}</span>
+                    </button>
+                  ))
+                )}
               </div>
-              <div className="tag-list">
-                {tags.slice(0, 24).map((t) => (
-                  <button
-                    key={t.tag}
-                    className="tag-pill"
-                    onClick={() => setSearchQuery(t.tag)}
-                  >
-                    #{t.tag} <span>{t.count}</span>
-                  </button>
-                ))}
+            ) : (
+              groupedNotes.map(([folder, items]) => (
+                <div className="nav-section" key={folder}>
+                  <div className="section-title section-title-row">
+                    <span>{folder === "/" ? "Notes" : folder}</span>
+                    <button
+                      className="mini-icon-btn"
+                      onClick={() => void handleNewNote(folder === "/" ? "" : folder)}
+                      title={folder === "/" ? "New note in root" : `New note in ${folder}`}
+                    >
+                      <Plus size={12} />
+                    </button>
+                  </div>
+                  {items.map((n) => (
+                    <button
+                      key={n.path}
+                      className={`nav-item ${activePath === n.path ? "active" : ""}`}
+                      onClick={() => openNote(n.path)}
+                      title={n.path}
+                    >
+                      <FileText size={13} />
+                      <span dir="auto">{n.path.split("/").pop()}</span>
+                    </button>
+                  ))}
+                </div>
+              ))
+            )}
+
+            {tags.length > 0 && (
+              <div className="nav-section">
+                <div className="section-title">
+                  <Tag size={11} /> Tags ({tags.length})
+                </div>
+                <div className="tag-list">
+                  {tags.slice(0, 24).map((t) => (
+                    <button
+                      key={t.tag}
+                      className="tag-pill"
+                      onClick={() => setSearchQuery(t.tag)}
+                    >
+                      #{t.tag} <span>{t.count}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      </aside>
+            )}
+          </div>
+        </aside>
+      )}
 
       <main className="main-pane">
         <header className="topbar">
-          <div className="note-heading" dir="auto">
-            {activePath ? (
-              <>
-                <span>{activePath}</span>
-                {dirty && <span className="dirty-dot" title="Unsaved changes">●</span>}
-              </>
-            ) : (
-              <span>No note selected</span>
-            )}
+          <div className="note-tab" dir="auto" title={activePath ?? undefined}>
+            <FileText size={13} />
+            <span>{activePath ?? "New Tab"}</span>
+            {dirty && <span className="dirty-dot" title="Unsaved changes">●</span>}
           </div>
           <div className="topbar-controls">
             <div className="mode-switch">
@@ -568,19 +620,20 @@ export function App() {
               ))}
             </div>
             <button
+              className="mini-icon-btn"
               onClick={() => void handleRenameNote()}
               disabled={!activePath}
               title="Rename / move note"
             >
-              <Pencil size={13} />
+              <Pencil size={14} />
             </button>
             <button
-              className="danger-btn"
+              className="mini-icon-btn danger-btn"
               onClick={() => void handleDeleteNote()}
               disabled={!activePath}
               title="Delete note"
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
             </button>
             <button
               className="save-btn"
@@ -588,7 +641,7 @@ export function App() {
               disabled={!activePath || !dirty}
               title="Save (Cmd/Ctrl+S)"
             >
-              <Save size={14} />
+              <Save size={13} />
               Save
             </button>
           </div>
@@ -625,58 +678,71 @@ export function App() {
             <h2>Welcome to Graphene</h2>
             <p>Local-first Markdown vault powered by <code>gph-core</code>.</p>
             <button onClick={handlePickVault}>
-              <FolderOpen size={16} /> Open or Create Vault Folder
+              <FolderOpen size={15} /> Open or Create Vault Folder
             </button>
           </div>
         )}
 
-        <footer className="statusbar">{status}</footer>
+        <footer className="statusbar">
+          <span className="status-left">{status}</span>
+          <span className="status-right">
+            <span>{vaultName}</span>
+            {activePath && (
+              <>
+                <span>{wordCount} words</span>
+                <span>{content.length} chars</span>
+              </>
+            )}
+          </span>
+        </footer>
       </main>
 
-      <aside className="links-panel">
-        <div className="panel-header">
-          <Link2 size={14} />
-          <span>Backlinks ({links?.backlinks.length ?? 0})</span>
-        </div>
-        <div className="links-list">
-          {links && links.backlinks.length > 0 ? (
-            links.backlinks.map((b, i) => (
-              <button
-                key={`${b.note_path}-${i}`}
-                className="link-item link-item-col"
-                onClick={() => openNote(b.note_path)}
-              >
-                <span dir="auto">← {b.note_path}</span>
-                {b.context && (
-                  <small className="link-context" dir="auto">{b.context}</small>
-                )}
-              </button>
-            ))
-          ) : (
-            <div className="empty-hint">No incoming links</div>
-          )}
-        </div>
+      {showRight && (
+        <aside className="links-panel">
+          <div className="panel-header">
+            <Link2 size={13} />
+            <span>Backlinks ({links?.backlinks.length ?? 0})</span>
+          </div>
+          <div className="links-list">
+            {links && links.backlinks.length > 0 ? (
+              links.backlinks.map((b, i) => (
+                <button
+                  key={`${b.note_path}-${i}`}
+                  className="link-item link-item-col"
+                  onClick={() => openNote(b.note_path)}
+                >
+                  <span dir="auto">← {b.note_path}</span>
+                  {b.context && (
+                    <small className="link-context" dir="auto">{b.context}</small>
+                  )}
+                </button>
+              ))
+            ) : (
+              <div className="empty-hint">No incoming links</div>
+            )}
+          </div>
 
-        <div className="panel-header">
-          <Link2 size={14} />
-          <span>Outgoing ({links?.outgoing.length ?? 0})</span>
-        </div>
-        <div className="links-list">
-          {links && links.outgoing.length > 0 ? (
-            links.outgoing.map((o, i) => (
-              <button
-                key={`${o.target_raw}-${i}`}
-                className={`link-item ${o.target_path ? "" : "unresolved"}`}
-                onClick={() => handleOpenWikiLink(o.target_raw)}
-              >
-                <span dir="auto">→ [[{o.target_raw}]]</span>
-              </button>
-            ))
-          ) : (
-            <div className="empty-hint">No outgoing links</div>
-          )}
-        </div>
-      </aside>
+          <div className="panel-header">
+            <Link2 size={13} />
+            <span>Outgoing ({links?.outgoing.length ?? 0})</span>
+          </div>
+          <div className="links-list">
+            {links && links.outgoing.length > 0 ? (
+              links.outgoing.map((o, i) => (
+                <button
+                  key={`${o.target_raw}-${i}`}
+                  className={`link-item ${o.target_path ? "" : "unresolved"}`}
+                  onClick={() => handleOpenWikiLink(o.target_raw)}
+                >
+                  <span dir="auto">→ [[{o.target_raw}]]</span>
+                </button>
+              ))
+            ) : (
+              <div className="empty-hint">No outgoing links</div>
+            )}
+          </div>
+        </aside>
+      )}
 
       {switcherOpen && (
         <div
