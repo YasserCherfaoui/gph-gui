@@ -75,6 +75,9 @@ export const api = {
     invoke<string | null>("resolve_embed", { notePath, target, heading }),
   getGraph: (center?: string, depth = 2, includeOrphans = true) =>
     invoke<GraphSnapshot>("get_graph", { center, depth, includeOrphans }),
+  listCanvases: () => invoke<{ path: string; size_bytes: number; modified_unix: number }[]>("list_canvases"),
+  readCanvasSvg: (path: string, dark: boolean) =>
+    invoke<string>("read_canvas_svg", { path, dark }),
   listTags: () => invoke<TagCount[]>("list_tags"),
   getTheme: () => invoke<ThemeConfig>("get_theme"),
   saveTheme: (config: ThemeConfig) => invoke<string>("save_theme", { config }),

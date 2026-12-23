@@ -6,6 +6,7 @@ import {
   Command,
   FileText,
   FolderOpen,
+  LayoutDashboard,
   Link2,
   Moon,
   Network,
@@ -22,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, pickVaultFolder } from "./api";
+import { CanvasModal } from "./components/CanvasModal";
 import { Editor, type ViewMode } from "./components/Editor";
 import { GraphModal } from "./components/GraphModal";
 import { SettingsModal } from "./components/SettingsModal";
@@ -123,6 +125,7 @@ export function App() {
   ]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
+  const [canvasOpen, setCanvasOpen] = useState(false);
   const [fontSize, setFontSize] = useState<number>(
     () => Number(localStorage.getItem(FONT_SIZE_KEY)) || 14,
   );
@@ -544,6 +547,13 @@ export function App() {
           <Network size={16} />
         </button>
         <button
+          className={`ribbon-btn ${canvasOpen ? "active" : ""}`}
+          onClick={() => setCanvasOpen((v) => !v)}
+          title="Open JSON Canvas viewer"
+        >
+          <LayoutDashboard size={16} />
+        </button>
+        <button
           className="ribbon-btn"
           onClick={() => window.print()}
           title="Export / Print note as PDF"
@@ -957,6 +967,12 @@ export function App() {
           onOpenNote={(p) => {
             void openNote(p);
           }}
+        />
+      )}
+      {canvasOpen && (
+        <CanvasModal
+          dark={theme === "dark"}
+          onClose={() => setCanvasOpen(false)}
         />
       )}
       </div>
