@@ -377,6 +377,58 @@ fn set_frontmatter_property(
     })
 }
 
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((n >> 6) & 63) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(n & 63) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[tauri::command]
+fn read_image_data_url(
+    note_path: String,
+    target: String,
+    state: State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    with_ctx(&state, |ctx| {
+        let Some(abs) = gph_core::resolve_embed_path(&ctx.vault, &note_path, &target) else {
+            return Ok(None);
+        };
+        let bytes = std::fs::read(&abs).map_err(map_err)?;
+        let mime = match abs
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("jpg" | "jpeg") => "image/jpeg",
+            Some("gif") => "image/gif",
+            Some("webp") => "image/webp",
+            Some("svg") => "image/svg+xml",
+            Some("bmp") => "image/bmp",
+            _ => "image/png",
+        };
+        Ok(Some(format!("data:{mime};base64,{}", base64_encode(&bytes))))
+    })
+}
+
 #[tauri::command]
 fn save_attachment(
     bytes: Vec<u8>,
@@ -513,6 +565,7 @@ pub fn run() {
             set_frontmatter_property,
             remove_frontmatter_property,
             save_attachment,
+            read_image_data_url,
             resolve_embed,
             get_graph,
             list_canvases,

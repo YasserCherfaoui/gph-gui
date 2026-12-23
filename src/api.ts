@@ -71,6 +71,8 @@ export const api = {
     invoke<string>("remove_frontmatter_property", { notePath, key }),
   saveAttachment: (bytes: number[], filename: string) =>
     invoke<string>("save_attachment", { bytes, filename }),
+  readImageDataUrl: (notePath: string, target: string) =>
+    invoke<string | null>("read_image_data_url", { notePath, target }),
   resolveEmbed: (notePath: string, target: string, heading?: string) =>
     invoke<string | null>("resolve_embed", { notePath, target, heading }),
   getGraph: (center?: string, depth = 2, includeOrphans = true) =>

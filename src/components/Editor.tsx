@@ -264,8 +264,23 @@ export function Editor({
       (_full, expr: string) =>
         `<div class="gph-math-block"><span class="gph-math-label">math</span><pre>${escapeHtml(expr.trim())}</pre></div>`,
     );
-    const withLinks = withMath.replace(
-      /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
+    // Handle Obsidian embeds `![[target|alias]]` BEFORE `[[wiki-links]]` so images never become note links!
+    const withEmbeds = withMath.replace(
+      /!\[\[([^\]|#]+)(?:#([^\]|]+))?(?:\|([^\]]+))?\]\]/g,
+      (_full, target: string, heading?: string, alias?: string) => {
+        const cleanTarget = target.trim();
+        const label = (alias ?? cleanTarget).trim();
+        const isImg = /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(cleanTarget);
+        if (isImg) {
+          return `<div class="gph-embed-img" data-embed-target="${encodeURIComponent(cleanTarget)}" data-embed-alt="${escapeHtml(label)}"><span class="gph-embed-caption">${escapeHtml(label)}</span></div>`;
+        }
+        const encTarget = encodeURIComponent(cleanTarget);
+        const encHeading = heading ? encodeURIComponent(heading.trim()) : "";
+        return `<a href="gph://note/${encTarget}" class="preview-wikilink" data-embed-heading="${encHeading}">↗ ${escapeHtml(label)}</a>`;
+      },
+    );
+    const withLinks = withEmbeds.replace(
+      /(?<!\!)\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
       (_full, target: string, alias?: string) => {
         const label = (alias ?? target).trim();
         const encoded = encodeURIComponent(target.trim());
@@ -294,6 +309,36 @@ export function Editor({
     );
     return html;
   }, [content, viewMode]);
+
+  useEffect(() => {
+    if (viewMode === "edit" || !previewRef.current) return;
+    const embeds = previewRef.current.querySelectorAll<HTMLDivElement>(".gph-embed-img");
+    if (embeds.length === 0) return;
+
+    let cancelled = false;
+    embeds.forEach((el) => {
+      const target = decodeURIComponent(el.dataset.embedTarget ?? "");
+      const alt = el.dataset.embedAlt ?? target;
+      if (!target) return;
+      void api
+        .readImageDataUrl(notePath, target)
+        .then((dataUrl) => {
+          if (cancelled || !dataUrl) return;
+          const img = document.createElement("img");
+          img.src = dataUrl;
+          img.alt = alt;
+          img.style.maxWidth = "100%";
+          img.style.borderRadius = "6px";
+          img.style.display = "block";
+          el.replaceChildren(img);
+        })
+        .catch(() => {});
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [previewHtml, notePath, viewMode]);
 
   useEffect(() => {
     if (viewMode === "edit" || !previewRef.current) return;
