@@ -391,6 +391,31 @@ fn save_attachment(
 }
 
 #[tauri::command]
+fn list_canvases(state: State<'_, AppState>) -> Result<Vec<gph_core::NoteFile>, String> {
+    with_ctx(&state, |ctx| ctx.vault.scan_canvases().map_err(map_err))
+}
+
+#[tauri::command]
+fn read_canvas_svg(
+    path: String,
+    dark: bool,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    with_ctx(&state, |ctx| {
+        let raw = ctx.vault.read_note(&path).map_err(map_err)?;
+        let canvas = gph_core::CanvasFile::from_json(&raw).map_err(map_err)?;
+        let (bg, card, border, text, accent, muted) = if dark {
+            ("#141417", "#1e1e22", "#8b5cf6", "#e8e8ee", "#a78bfa", "#8e8e9e")
+        } else {
+            ("#f5f5f7", "#ffffff", "#6d28d9", "#1c1c24", "#6d28d9", "#626273")
+        };
+        Ok(gph_core::render_canvas_svg(
+            &canvas, bg, card, border, text, accent, muted,
+        ))
+    })
+}
+
+#[tauri::command]
 fn get_graph(
     center: Option<String>,
     depth: Option<usize>,
@@ -490,6 +515,8 @@ pub fn run() {
             save_attachment,
             resolve_embed,
             get_graph,
+            list_canvases,
+            read_canvas_svg,
             list_tags,
             get_theme,
             save_theme,
