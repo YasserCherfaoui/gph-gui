@@ -8,10 +8,12 @@ import {
   FolderOpen,
   Link2,
   Moon,
+  Network,
   PanelLeft,
   PanelRight,
   Pencil,
   Plus,
+  Printer,
   Save,
   Search,
   Settings,
@@ -21,6 +23,7 @@ import {
 } from "lucide-react";
 import { api, pickVaultFolder } from "./api";
 import { Editor, type ViewMode } from "./components/Editor";
+import { GraphModal } from "./components/GraphModal";
 import { SettingsModal } from "./components/SettingsModal";
 import type {
   IndexedNote,
@@ -119,6 +122,7 @@ export function App() {
     "catppuccin",
   ]);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
   const [fontSize, setFontSize] = useState<number>(
     () => Number(localStorage.getItem(FONT_SIZE_KEY)) || 14,
   );
@@ -533,6 +537,20 @@ export function App() {
           {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
         </button>
         <button
+          className={`ribbon-btn ${graphOpen ? "active" : ""}`}
+          onClick={() => setGraphOpen((v) => !v)}
+          title="Open interactive Graph View"
+        >
+          <Network size={16} />
+        </button>
+        <button
+          className="ribbon-btn"
+          onClick={() => window.print()}
+          title="Export / Print note as PDF"
+        >
+          <Printer size={16} />
+        </button>
+        <button
           className={`ribbon-btn ${settingsOpen ? "active" : ""}`}
           onClick={() => {
             if (!themeConfig) {
@@ -930,6 +948,15 @@ export function App() {
               .catch((err) => setStatus(`Theme save error: ${String(err)}`));
           }}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {graphOpen && (
+        <GraphModal
+          activePath={activePath}
+          onClose={() => setGraphOpen(false)}
+          onOpenNote={(p) => {
+            void openNote(p);
+          }}
         />
       )}
       </div>

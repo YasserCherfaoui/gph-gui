@@ -76,3 +76,52 @@ export interface ThemeConfig {
   light: ThemePalette;
   typography: ThemeTypography;
 }
+
+export interface GraphNode {
+  id: string;
+  title: string;
+  x: number;
+  y: number;
+  degree: number;
+}
+
+export interface GraphEdge {
+  source: string;
+  target: string;
+}
+
+export interface GraphSnapshot {
+  width: number;
+  height: number;
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+}
+
+export interface MentionHit {
+  note_path: string;
+  title: string;
+  line_number: number;
+  matched_text: string;
+  snippet: string;
+}
+
+export interface HeadingItem {
+  level: number;
+  text: string;
+  line: number;
+}
+
+export interface Bookmarks {
+  notes: string[];
+  searches: string[];
+}
+
+export interface TemplateInfo {
+  path: string;
+  name: string;
+}
+
+export interface FrontmatterProperty {
+  key: string;
+  value: string;
+}

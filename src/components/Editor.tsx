@@ -20,6 +20,7 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import hljs from "highlight.js";
 import mermaid from "mermaid";
+import { api } from "../api";
 import { Marked } from "marked";
 import type { IndexedNote } from "../types";
 
@@ -202,6 +203,24 @@ export function Editor({
           ...historyKeymap,
         ]),
         EditorView.domEventHandlers({
+          paste: (event, view) => {
+            const items = Array.from(event.clipboardData?.items ?? []);
+            const imgItem = items.find((it) => it.type.startsWith("image/"));
+            if (!imgItem) return false;
+            const file = imgItem.getAsFile();
+            if (!file) return false;
+            event.preventDefault();
+            const ext = file.type.split("/")[1] || "png";
+            const name = file.name || `paste-${Date.now()}.${ext}`;
+            void file.arrayBuffer().then(async (buf) => {
+              const saved = await api.saveAttachment(Array.from(new Uint8Array(buf)), name);
+              const pos = view.state.selection.main.head;
+              view.dispatch({
+                changes: { from: pos, insert: `![[${saved}]]\n` },
+              });
+            });
+            return true;
+          },
           click: (event, view) => {
             if (!event.metaKey && !event.ctrlKey) return false;
             const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });

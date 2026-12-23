@@ -1,11 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
+  Bookmarks,
   DailyNoteResult,
+  FrontmatterProperty,
+  GraphSnapshot,
+  HeadingItem,
   IndexedNote,
+  MentionHit,
   NoteLinks,
   SearchHit,
   TagCount,
+  TemplateInfo,
   ThemeConfig,
   VaultInfo,
 } from "./types";
@@ -37,6 +43,38 @@ export const api = {
   searchNotes: (query: string, limit = 25) =>
     invoke<SearchHit[]>("search_notes", { query, limit }),
   getLinks: (path: string) => invoke<NoteLinks | null>("get_links", { path }),
+  getUnlinkedMentions: (notePath: string) =>
+    invoke<MentionHit[]>("get_unlinked_mentions", { notePath }),
+  linkifyUnlinkedMention: (
+    sourcePath: string,
+    lineNumber: number,
+    matchedText: string,
+    targetStem: string,
+  ) =>
+    invoke<boolean>("linkify_unlinked_mention", {
+      sourcePath,
+      lineNumber,
+      matchedText,
+      targetStem,
+    }),
+  getOutline: (notePath: string) => invoke<HeadingItem[]>("get_outline", { notePath }),
+  getBookmarks: () => invoke<Bookmarks>("get_bookmarks"),
+  toggleBookmark: (notePath: string) => invoke<Bookmarks>("toggle_bookmark", { notePath }),
+  listTemplates: () => invoke<TemplateInfo[]>("list_templates"),
+  renderTemplateForNote: (templateRef: string, title: string) =>
+    invoke<string>("render_template_for_note", { templateRef, title }),
+  getProperties: (notePath: string) =>
+    invoke<FrontmatterProperty[]>("get_frontmatter_properties", { notePath }),
+  setProperty: (notePath: string, key: string, value: string) =>
+    invoke<string>("set_frontmatter_property", { notePath, key, value }),
+  removeProperty: (notePath: string, key: string) =>
+    invoke<string>("remove_frontmatter_property", { notePath, key }),
+  saveAttachment: (bytes: number[], filename: string) =>
+    invoke<string>("save_attachment", { bytes, filename }),
+  resolveEmbed: (notePath: string, target: string, heading?: string) =>
+    invoke<string | null>("resolve_embed", { notePath, target, heading }),
+  getGraph: (center?: string, depth = 2, includeOrphans = true) =>
+    invoke<GraphSnapshot>("get_graph", { center, depth, includeOrphans }),
   listTags: () => invoke<TagCount[]>("list_tags"),
   getTheme: () => invoke<ThemeConfig>("get_theme"),
   saveTheme: (config: ThemeConfig) => invoke<string>("save_theme", { config }),

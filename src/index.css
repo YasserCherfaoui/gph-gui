@@ -928,3 +928,24 @@ button:disabled {
 .preview-pane input[type="checkbox"][data-task-idx] {
   cursor: pointer;
 }
+
+/* Printable PDF export via window.print() (Feature 19) */
+@media print {
+  .titlebar,
+  .ribbon,
+  .sidebar,
+  .right-panel,
+  .editor-pane,
+  .tab-bar,
+  .status-bar,
+  .modal-backdrop {
+    display: none !important;
+  }
+  .preview-pane {
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
