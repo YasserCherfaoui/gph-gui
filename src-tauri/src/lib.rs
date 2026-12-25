@@ -535,6 +535,49 @@ fn save_theme_preset(
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+#[tauri::command]
+fn ai_status() -> Result<gph_core::ai::AiStatus, String> {
+    let cfg = gph_core::ai::AiConfig::load_global();
+    Ok(cfg.status())
+}
+
+#[tauri::command]
+fn ai_set_provider(
+    provider: String,
+    cache_enabled: Option<bool>,
+    ollama_base_url: Option<String>,
+) -> Result<gph_core::ai::AiStatus, String> {
+    let mut cfg = gph_core::ai::AiConfig::load_global();
+    cfg.default_provider = match provider.to_ascii_lowercase().as_str() {
+        "gemini" => gph_core::ai::AiProviderKind::Gemini,
+        "ollama" => gph_core::ai::AiProviderKind::Ollama,
+        _ => gph_core::ai::AiProviderKind::None,
+    };
+    if let Some(c) = cache_enabled {
+        cfg.cache_enabled = c;
+    }
+    if let Some(u) = ollama_base_url {
+        let trimmed = u.trim();
+        if !trimmed.is_empty() {
+            cfg.ollama_base_url = trimmed.to_string();
+        }
+    }
+    cfg.save_global().map_err(|e| e.to_string())?;
+    Ok(cfg.status())
+}
+
+#[tauri::command]
+fn ai_clear_cache(state: State<'_, AppState>) -> Result<(), String> {
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let vault = &guard.as_ref().ok_or("No vault open")?.vault;
+    let cache_path = vault.meta_dir().join("ai_cache.db");
+    if cache_path.exists() {
+        let cache = gph_core::ai::AiCache::open(&cache_path).map_err(|e| e.to_string())?;
+        cache.clear().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -576,6 +619,9 @@ pub fn run() {
             list_theme_presets,
             apply_theme_preset,
             save_theme_preset,
+            ai_status,
+            ai_set_provider,
+            ai_clear_cache,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Graphene Tauri application");

@@ -13,7 +13,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-gph-core = { path = "../../gph/crates/gph-core" }
+gph-core = { path = "../../gph/crates/gph-core", features = ["ai"] }
 notify = "7"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
