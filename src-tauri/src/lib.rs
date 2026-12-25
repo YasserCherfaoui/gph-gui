@@ -606,6 +606,31 @@ fn ai_proofread_note(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn ai_verify_note(
+    note: String,
+    enable_grounding: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<gph_core::ai::verify::VerifyResult, String> {
+    let (markdown, cfg_ignored) = {
+        let guard = state.0.lock().map_err(|e| e.to_string())?;
+        let ctx = guard.as_ref().ok_or("No vault open")?;
+        let md = ctx.vault.read_note(&note).map_err(|e| e.to_string())?;
+        (md, ctx.vault.config().ignored_dirs.clone())
+    };
+    let ai_cfg = gph_core::ai::AiConfig::load_global();
+    let privacy = gph_core::ai::ContextGuard::new(cfg_ignored, ai_cfg.ai_ignore.clone());
+    if !privacy.is_allowed(&note, &markdown) {
+        return Err("Note is excluded from AI by privacy rules (ai: false or ai_ignore).".to_string());
+    }
+    let (provider, model) =
+        gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::FactCheck)
+            .map_err(|e| e.to_string())?;
+    let use_web = enable_grounding.unwrap_or(ai_cfg.grounding_default);
+    gph_core::ai::verify::verify_note(provider.as_ref(), &model, &markdown, None, use_web)
+        .map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -651,6 +676,7 @@ pub fn run() {
             ai_set_provider,
             ai_clear_cache,
             ai_proofread_note,
+            ai_verify_note,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Graphene Tauri application");
