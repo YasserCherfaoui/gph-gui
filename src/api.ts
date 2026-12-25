@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type {
+  AiStatus,
   Bookmarks,
   DailyNoteResult,
   FrontmatterProperty,
@@ -9,11 +10,14 @@ import type {
   IndexedNote,
   MentionHit,
   NoteLinks,
+  ProofreadResult,
+  RagAnswer,
   SearchHit,
   TagCount,
   TemplateInfo,
   ThemeConfig,
   VaultInfo,
+  VerifyResult,
 } from "./types";
 
 export async function pickVaultFolder(): Promise<string | null> {
@@ -88,4 +92,16 @@ export const api = {
     invoke<ThemeConfig>("apply_theme_preset", { preset }),
   saveThemePreset: (name: string, config: ThemeConfig) =>
     invoke<string>("save_theme_preset", { name, config }),
+  aiStatus: () => invoke<AiStatus>("ai_status"),
+  aiSetProvider: (provider: string, cacheEnabled?: boolean, ollamaBaseUrl?: string) =>
+    invoke<AiStatus>("ai_set_provider", { provider, cacheEnabled, ollamaBaseUrl }),
+  aiClearCache: () => invoke<void>("ai_clear_cache"),
+  aiProofreadNote: (note: string) => invoke<ProofreadResult>("ai_proofread_note", { note }),
+  aiVerifyNote: (note: string, enableGrounding?: boolean) =>
+    invoke<VerifyResult>("ai_verify_note", { note, enableGrounding }),
+  aiGenerateMermaid: (idea: string, dialect?: "flowchart" | "full") =>
+    invoke<string>("ai_generate_mermaid", { idea, dialect }),
+  aiAskVault: (question: string, limit?: number) =>
+    invoke<RagAnswer>("ai_ask_vault", { question, limit }),
+  aiDigest: (days?: number) => invoke<string>("ai_digest", { days }),
 };

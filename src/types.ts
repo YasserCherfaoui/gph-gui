@@ -125,3 +125,59 @@ export interface FrontmatterProperty {
   key: string;
   value: string;
 }
+
+export type AiProviderKind = "none" | "gemini" | "ollama";
+
+export interface AiStatus {
+  provider: AiProviderKind;
+  configured: boolean;
+  gemini_key_present: boolean;
+  model: string;
+  cache_enabled: boolean;
+  ollama_base_url: string;
+}
+
+export interface ProofreadEdit {
+  original: string;
+  replacement: string;
+  reason: string;
+}
+
+export interface ProofreadResult {
+  edits: ProofreadEdit[];
+}
+
+export interface GroundingSource {
+  title: string;
+  url: string;
+}
+
+export type ClaimVerdict =
+  | "supported"
+  | "partially_supported"
+  | "disputed"
+  | "insufficient_evidence";
+
+export interface ClaimReport {
+  claim: string;
+  verdict: ClaimVerdict;
+  explanation: string;
+  sources: GroundingSource[];
+}
+
+export interface VerifyResult {
+  reports: ClaimReport[];
+  web_grounded: boolean;
+  staleness_hints: string[];
+}
+
+export interface RagSource {
+  note_path: string;
+  title: string;
+  snippet: string;
+}
+
+export interface RagAnswer {
+  answer: string;
+  sources: RagSource[];
+}

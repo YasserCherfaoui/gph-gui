@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
-import type { ThemeConfig, ThemePalette } from "../types";
+import { api } from "../api";
+import type { AiStatus, ThemeConfig, ThemePalette } from "../types";
 
 interface SettingsModalProps {
   themeConfig: ThemeConfig;
@@ -36,6 +37,19 @@ export function SettingsModal({
   onClose,
 }: SettingsModalProps) {
   const [newPresetName, setNewPresetName] = useState("");
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  const [aiUrl, setAiUrl] = useState("http://localhost:11434");
+  const [aiNote, setAiNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .aiStatus()
+      .then((st) => {
+        setAiStatus(st);
+        if (st.ollama_base_url) setAiUrl(st.ollama_base_url);
+      })
+      .catch(() => {});
+  }, []);
   const mode = themeConfig.mode;
   const palette = mode === "dark" ? themeConfig.dark : themeConfig.light;
 
@@ -235,6 +249,71 @@ export function SettingsModal({
                 }
               />
             </label>
+          </div>
+
+          <div className="settings-section">
+            <div className="section-label">AI Provider (Opt-In · stored outside vault)</div>
+            <div className="preset-row">
+              {(["none", "gemini", "ollama"] as const).map((p) => (
+                <button
+                  key={p}
+                  className={aiStatus?.provider === p ? "active" : ""}
+                  onClick={async () => {
+                    try {
+                      const next = await api.aiSetProvider(
+                        p,
+                        aiStatus?.cache_enabled ?? true,
+                        aiUrl,
+                      );
+                      setAiStatus(next);
+                      setAiNote(`Provider set to ${p}`);
+                    } catch (err) {
+                      setAiNote(String(err));
+                    }
+                  }}
+                >
+                  {p === "none" ? "Disabled" : p === "gemini" ? "Gemini" : "Ollama (Local)"}
+                </button>
+              ))}
+              <button
+                onClick={async () => {
+                  try {
+                    await api.aiClearCache();
+                    setAiNote("Cleared .gph/ai_cache.db");
+                  } catch (err) {
+                    setAiNote(String(err));
+                  }
+                }}
+              >
+                Clear AI Cache
+              </button>
+            </div>
+            <label className="color-field">
+              <span>Ollama URL</span>
+              <input
+                className="text-input"
+                type="text"
+                value={aiUrl}
+                onChange={(e) => setAiUrl(e.target.value)}
+                onBlur={async () => {
+                  if (!aiStatus) return;
+                  try {
+                    const next = await api.aiSetProvider(
+                      aiStatus.provider,
+                      aiStatus.cache_enabled,
+                      aiUrl,
+                    );
+                    setAiStatus(next);
+                  } catch {}
+                }}
+              />
+            </label>
+            <div style={{ fontSize: 11, opacity: 0.75, marginTop: 4 }}>
+              {aiStatus
+                ? `Gemini key: ${aiStatus.gemini_key_present ? "configured" : "missing (GEMINI_API_KEY / keychain)"}`
+                : "Checking AI status…"}
+              {aiNote ? ` · ${aiNote}` : ""}
+            </div>
           </div>
         </div>
 

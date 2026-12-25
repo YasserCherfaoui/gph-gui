@@ -23,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, pickVaultFolder } from "./api";
+import { AiPanel } from "./components/AiPanel";
 import { CanvasModal } from "./components/CanvasModal";
 import { Editor, type ViewMode } from "./components/Editor";
 import { GraphModal } from "./components/GraphModal";
@@ -818,6 +819,23 @@ export function App() {
             <span>Backlinks ({links?.backlinks.length ?? 0})</span>
           </div>
           <div className="links-list">
+            <AiPanel
+              activePath={activePath}
+              onApplyText={(find, replace) => {
+                setContent((prev) => {
+                  const next = prev.replace(find, replace);
+                  setDirty(next !== prev);
+                  return next;
+                });
+              }}
+              onAppendMarkdown={(snippet) => {
+                setContent((prev) => prev + snippet);
+                setDirty(true);
+              }}
+              onOpenNote={(p) => {
+                void openNote(p);
+              }}
+            />
             {links && links.backlinks.length > 0 ? (
               links.backlinks.map((b, i) => (
                 <button
