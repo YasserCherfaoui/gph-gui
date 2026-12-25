@@ -648,6 +648,56 @@ fn ai_generate_mermaid(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn ai_ask_vault(
+    question: String,
+    limit: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<gph_core::ai::rag::RagAnswer, String> {
+    let ai_cfg = gph_core::ai::AiConfig::load_global();
+    let (provider, model) =
+        gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Chat)
+            .map_err(|e| e.to_string())?;
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let ctx = guard.as_ref().ok_or("No vault open")?;
+    let privacy = gph_core::ai::ContextGuard::new(
+        ctx.vault.config().ignored_dirs.clone(),
+        ai_cfg.ai_ignore.clone(),
+    );
+    gph_core::ai::rag::ask_vault(
+        provider.as_ref(),
+        &model,
+        &ctx.index,
+        &ctx.vault,
+        &privacy,
+        &question,
+        limit.unwrap_or(5),
+    )
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn ai_digest(days: Option<usize>, state: State<'_, AppState>) -> Result<String, String> {
+    let ai_cfg = gph_core::ai::AiConfig::load_global();
+    let (provider, model) =
+        gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Summarize)
+            .map_err(|e| e.to_string())?;
+    let guard = state.0.lock().map_err(|e| e.to_string())?;
+    let ctx = guard.as_ref().ok_or("No vault open")?;
+    let privacy = gph_core::ai::ContextGuard::new(
+        ctx.vault.config().ignored_dirs.clone(),
+        ai_cfg.ai_ignore.clone(),
+    );
+    gph_core::ai::synthesis::build_digest(
+        provider.as_ref(),
+        &model,
+        &ctx.vault,
+        &privacy,
+        days.unwrap_or(7),
+    )
+    .map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -695,6 +745,8 @@ pub fn run() {
             ai_proofread_note,
             ai_verify_note,
             ai_generate_mermaid,
+            ai_ask_vault,
+            ai_digest,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Graphene Tauri application");
