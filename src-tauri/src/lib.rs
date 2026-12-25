@@ -631,6 +631,23 @@ fn ai_verify_note(
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn ai_generate_mermaid(
+    idea: String,
+    dialect: Option<String>,
+) -> Result<String, String> {
+    let ai_cfg = gph_core::ai::AiConfig::load_global();
+    let (provider, model) =
+        gph_core::ai::build_provider(&ai_cfg, gph_core::ai::AiTask::Mermaid)
+            .map_err(|e| e.to_string())?;
+    let target = match dialect.as_deref().unwrap_or("full") {
+        "flowchart" => gph_core::ai::mermaid::MermaidDialect::FlowchartOnly,
+        _ => gph_core::ai::mermaid::MermaidDialect::Full,
+    };
+    gph_core::ai::mermaid::generate_mermaid(provider.as_ref(), &model, &idea, target)
+        .map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -677,6 +694,7 @@ pub fn run() {
             ai_clear_cache,
             ai_proofread_note,
             ai_verify_note,
+            ai_generate_mermaid,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Graphene Tauri application");
